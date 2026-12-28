@@ -114,14 +114,16 @@ textarea::placeholder { color: #71757d; }
 .thread { flex: 1; overflow: auto; overflow-anchor: none; }
 article { font-size: 16px; overflow-wrap: anywhere; padding-block: 16px; }
 .question { margin-bottom: 24px; width: fit-content; margin-left: auto; max-width: 86%; background: var(--soft); border-radius: 20px 20px 4px; padding: 12px 18px; white-space: pre-wrap; }
-.answer + .process, .answer + .tool { margin-top: 14px; }
-.process, .tool { margin-bottom: 10px; color: var(--muted); font-size: 14px; }
-.waiting, .tool summary { display: flex; align-items: center; gap: 10px; }
-.process button, .tool summary { padding: 7px 10px 7px 0; color: var(--accent); cursor: pointer; }
-.process button:hover:enabled, .tool summary:hover { background: transparent; color: var(--ink); }
-.process button[aria-expanded=true] app-icon:last-child, .tool[open] summary app-icon:last-child { transform: rotate(180deg); }
-.thought { white-space: pre-wrap; border-left: 1px solid #e1e3e7; margin: 6px 0 18px 9px; padding-left: 19px; }
-.tool summary::-webkit-details-marker { display: none; }
+.answer + .process { margin-top: 14px; }
+.process { margin-bottom: 10px; color: var(--muted); font-size: 14px; }
+.waiting, .process summary { display: flex; align-items: center; gap: 10px; }
+.process summary { width: fit-content; padding: 7px 0; color: var(--accent); cursor: pointer; font-weight: 500; }
+.process summary:hover { color: var(--ink); }
+.process summary::-webkit-details-marker { display: none; }
+.process > summary span { color: var(--muted); font-weight: 400; }
+details[open] > summary app-icon:last-child { transform: rotate(180deg); }
+.steps { border-left: 1px solid var(--line); margin: 6px 0 18px 9px; padding-left: 19px; }
+.thought { white-space: pre-wrap; margin-block: 8px; }
 .tool.failed summary, .tool.failed pre:last-child { color: #a03e2a; }
 .tool div { margin-top: 8px; font-weight: 550; }
 .tool pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 18rem; overflow: auto; margin: 4px 0 12px; padding: 12px; background: #f4f5f6; border-radius: 8px; color: var(--ink); }

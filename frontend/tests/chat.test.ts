@@ -43,11 +43,10 @@ test('streams reasoning with nullable text and summary until the first answer to
   turn.apply({ type: 'reasoning', text: '.', summary: 'duplicate' });
   turn.apply({ type: 'reasoning', text: null, summary: null });
   turn.apply({ type: 'text', text: ' ' });
-  const activity = turn.blocks[0];
-  assert.equal(activity.expanded, true);
-  assert.equal(activity.text, 'Checking sources.');
+  assert.deepEqual(turn.blocks, [{
+    type: 'activity', toolCount: 0, steps: [{ type: 'reasoning', text: 'Checking sources.' }]
+  }]);
   turn.apply({ type: 'text', text: 'Answer' });
-  assert.equal(activity.expanded, false);
   assert.deepEqual(turn.blocks[1], { type: 'text', text: 'Answer' });
 });
 
@@ -62,7 +61,10 @@ test('keeps inputs and outcomes together when the same tool runs twice', () => {
   turn.apply(success);
   turn.apply(failure);
   turn.apply({ type: 'text', text: 'À Lyon' });
-  assert.deepEqual(turn.blocks, [success, failure, { type: 'text', text: 'À Lyon' }]);
+  assert.deepEqual(turn.blocks, [
+    { type: 'activity', toolCount: 2, steps: [success, failure] },
+    { type: 'text', text: 'À Lyon' }
+  ]);
 });
 
 test('a stream error keeps the partial answer visible', () => {
@@ -74,23 +76,26 @@ test('a stream error keeps the partial answer visible', () => {
   assert.equal(turn.error, 'Erreur');
 });
 
-test('keeps the order of reasoning, tools and streamed text', () => {
+test('groups reasoning and tools until the answer starts or resumes', () => {
   const events: ChatEvent[] = [
     { type: 'reasoning', text: 'Préparation' },
-    { type: 'text', text: 'Je vérifie.' },
     { type: 'tool_call', name: 'search', status: 'SUCCESS', input: '{}', output: '[]' },
+    { type: 'reasoning', text: 'Vérification' },
     { type: 'text', text: 'Je compare.' },
-    { type: 'reasoning', text: 'Comparaison' },
-    { type: 'text', text: '  ' },
     { type: 'tool_call', name: 'read', status: 'SUCCESS', input: '{}', output: '42' },
+    { type: 'text', text: '  ' },
+    { type: 'reasoning', text: 'Comparaison' },
     { type: 'text', text: 'Voici ' },
     { type: 'text', text: 'les prix.' },
     { type: 'done' }
   ];
   const turn = new Turn('Prix en PACA');
   events.forEach(event => turn.apply(event));
-  assert.deepEqual(turn.blocks.map(block => block.type === 'tool_call' ? block.name : block.text),
-    ['Préparation', 'Je vérifie.', 'search', 'Je compare.', 'Comparaison', 'read', 'Voici les prix.']);
-  assert.equal(turn.blocks[4].expanded, false);
+  assert.deepEqual(turn.blocks, [
+    { type: 'activity', toolCount: 1, steps: events.slice(0, 3) },
+    { type: 'text', text: 'Je compare.' },
+    { type: 'activity', toolCount: 1, steps: [events[4], events[6]] },
+    { type: 'text', text: 'Voici les prix.' }
+  ]);
   assert.deepEqual(new Turn(turn.question, events).blocks, turn.blocks);
 });

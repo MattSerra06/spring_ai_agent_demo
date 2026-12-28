@@ -40,10 +40,13 @@ export function sessionTurns(session: SessionDetails): Turn[] {
   return turns;
 }
 
-type Block =
-  | { type: 'reasoning'; text: string; expanded: boolean }
-  | ToolCall
-  | { type: 'text'; text: string };
+interface Activity {
+  type: 'activity';
+  steps: (ToolCall | { type: 'reasoning'; text: string })[];
+  toolCount: number;
+}
+
+type Block = Activity | { type: 'text'; text: string };
 
 export class Turn {
   question: string;
@@ -59,27 +62,37 @@ export class Turn {
     }
   }
 
-  apply(event: ChatEvent) {
+  private activity(): Activity {
     const last = this.blocks.at(-1);
+    if (last?.type === 'activity') return last;
+    const activity: Activity = { type: 'activity', steps: [], toolCount: 0 };
+    this.blocks.push(activity);
+    return activity;
+  }
+
+  apply(event: ChatEvent) {
     switch (event.type) {
       case 'reasoning': {
         const fragment = event.text || event.summary;
         if (!fragment) break;
+        const steps = this.activity().steps;
+        const last = steps.at(-1);
         if (last?.type === 'reasoning') last.text += fragment;
-        else this.blocks.push({ type: 'reasoning', text: fragment, expanded: true });
+        else steps.push({ type: 'reasoning', text: fragment });
         break;
       }
-      case 'tool_call':
-        if (last?.type === 'reasoning') last.expanded = false;
-        this.blocks.push(event);
+      case 'tool_call': {
+        const activity = this.activity();
+        activity.steps.push(event);
+        activity.toolCount++;
         break;
-      case 'text':
+      }
+      case 'text': {
+        const last = this.blocks.at(-1);
         if (last?.type === 'text') last.text += event.text;
-        else if (event.text.trim()) {
-          if (last?.type === 'reasoning') last.expanded = false;
-          this.blocks.push({ type: 'text', text: event.text });
-        }
+        else if (event.text.trim()) this.blocks.push({ type: 'text', text: event.text });
         break;
+      }
       case 'error':
         this.error = event.text || 'The response was interrupted.';
         this.finished = true;

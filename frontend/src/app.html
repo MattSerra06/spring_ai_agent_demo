@@ -50,31 +50,42 @@
           @for (block of turn.blocks; track block) {
             @if (block.type === 'text') {
               <div class="answer" [innerHTML]="block.text | markdown" [attr.aria-busy]="$last && !turn.finished"></div>
-            } @else if (block.type === 'tool_call') {
-              @let failed = block.status === 'FAILURE';
-              <details class="tool" [class.failed]="failed" [open]="failed">
+            } @else {
+              @let running = $last && !turn.finished;
+              @let hasReasoning = block.steps.length > block.toolCount;
+              <details class="process" [open]="running">
                 <summary>
-                  <app-icon name="tool"/><code>{{ block.name }}</code>
-                  @if (failed) { <span>Failed</span> }
+                  <app-icon [name]="hasReasoning ? 'bulb' : 'tool'" [class.pulse]="running"/>
+                  @if (running || hasReasoning) { {{ running ? 'Thinking…' : 'Reasoning' }} }
+                  @if (block.toolCount) {
+                    <span>{{ block.toolCount }} tool call{{ block.toolCount === 1 ? '' : 's' }}</span>
+                  }
                   <app-icon name="down"/>
                 </summary>
-                <div>Input</div>
-                <pre>{{ block.input }}</pre>
-                <div>{{ failed ? 'Error' : 'Output' }}</div>
-                <pre>{{ block.output }}</pre>
+                <div class="steps">
+                  @for (step of block.steps; track step) {
+                    @if (step.type === 'reasoning') {
+                      <div class="thought">{{ step.text }}</div>
+                    } @else {
+                      @let failed = step.status === 'FAILURE';
+                      <details class="tool" [class.failed]="failed">
+                        <summary>
+                          <app-icon name="tool"/><code>{{ step.name }}</code>
+                          @if (failed) { <span>Failed</span> }
+                          <app-icon name="down"/>
+                        </summary>
+                        <div>Input</div>
+                        <pre>{{ step.input }}</pre>
+                        <div>{{ failed ? 'Error' : 'Output' }}</div>
+                        <pre>{{ step.output }}</pre>
+                      </details>
+                    }
+                  }
+                </div>
               </details>
-            } @else {
-              <div class="process">
-                <button [attr.aria-expanded]="block.expanded" (click)="block.expanded = !block.expanded">
-                  <app-icon name="bulb" [class.pulse]="$last && !turn.finished"/>
-                  {{ $last && !turn.finished ? 'Thinking…' : 'Reasoning' }}
-                  <app-icon name="down"/>
-                </button>
-                @if (block.expanded) { <div class="thought">{{ block.text }}</div> }
-              </div>
             }
           }
-          @if (!turn.finished && (!turn.blocks.length || turn.blocks.at(-1)?.type === 'tool_call')) {
+          @if (!turn.finished && !turn.blocks.length) {
             <div class="process waiting"><app-icon class="pulse" name="bulb"/> Thinking…</div>
           }
         </article>

@@ -22,8 +22,7 @@ public class ChatController {
         this.chatService = chatService;
     }
 
-    // Keep the previous URL working for tabs opened before the route changed.
-    @GetMapping({"/chat/{sessionId}", "/sessions/{sessionId}"})
+    @GetMapping("/chat/{sessionId}")
     public ResponseEntity<SessionDetails> getSession(@PathVariable String sessionId) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(chatService.getSession(sessionId));
     }

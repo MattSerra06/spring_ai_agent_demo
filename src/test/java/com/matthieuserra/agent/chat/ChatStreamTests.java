@@ -23,58 +23,16 @@ import static org.assertj.core.api.Assertions.assertThat;
 class ChatStreamTests {
 
     @Test
-    void streamsToolResultsAndResumesTheSessionAfterRestart(@TempDir Path tempDir) throws Exception {
+    void streamsReasoningAndResumesTheSessionAfterRestart(@TempDir Path tempDir) throws Exception {
         var firstReceived = new CountDownLatch(1);
-        var json = new ObjectMapper();
         var modelRequest = new AtomicReference<String>();
         var mistral = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-        mistral.createContext("/mcp", exchange -> {
-            try (exchange) {
-                if (!exchange.getRequestMethod().equals("POST")) {
-                    exchange.sendResponseHeaders(405, -1);
-                    return;
-                }
-                var request = json.readTree(exchange.getRequestBody());
-                if (!request.has("id")) {
-                    exchange.sendResponseHeaders(202, -1);
-                    return;
-                }
-                var result = switch (request.get("method").asString()) {
-                    case "initialize" -> """
-                            {"protocolVersion":"2025-06-18","capabilities":{"tools":{}},"serverInfo":{"name":"datagouv","version":"1"}}
-                            """;
-                    case "tools/list" -> """
-                            {"tools":[{"name":"search_datasets","description":"Search datasets","inputSchema":{"type":"object","properties":{}}}]}
-                            """;
-                    case "tools/call" -> """
-                            {"content":[{"type":"text","text":"Local dataset"}]}
-                            """;
-                    default -> "{}";
-                };
-                var response = """
-                        {"jsonrpc":"2.0","id":%s,"result":%s}
-                        """.formatted(request.get("id"), result).getBytes(StandardCharsets.UTF_8);
-                exchange.getResponseHeaders().set("Content-Type", "application/json");
-                exchange.sendResponseHeaders(200, response.length);
-                exchange.getResponseBody().write(response);
-            }
-        });
         mistral.createContext("/v1/chat/completions", exchange -> {
             try (exchange) {
-                var request = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+                modelRequest.set(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
                 exchange.getResponseHeaders().set("Content-Type", "text/event-stream");
                 exchange.sendResponseHeaders(200, 0);
                 var out = exchange.getResponseBody();
-                if (modelRequest.getAndSet(request) == null) {
-                    var tool = json.readTree(request).at("/tools/0/function/name").asString();
-                    out.write("""
-                            data: {"id":"a","created":1,"model":"test","choices":[{"index":0,"delta":{"role":"assistant","tool_calls":[{"index":0,"id":"abc123xyz","type":"function","function":{"name":"%s","arguments":"{}"}}]},"finish_reason":"tool_calls"}]}
-
-                            data: [DONE]
-
-                            """.formatted(tool).getBytes(StandardCharsets.UTF_8));
-                    return;
-                }
                 out.write("""
                         data: {"id":"a","created":1,"model":"test","choices":[{"index":0,"delta":{"role":"assistant","content":[{"type":"thinking","thinking":[{"type":"text","text":"Checking"}]}]}}]}
 
@@ -101,7 +59,6 @@ class ChatStreamTests {
                 "--spring.datasource.username=sa",
                 "--spring.datasource.password=",
                 "--spring.ai.mistralai.api-key=test-only",
-                "--spring.ai.mcp.client.streamable-http.connections.datagouv.url=http://127.0.0.1:" + mistral.getAddress().getPort(),
                 "--spring.ai.mistralai.chat.base-url=http://127.0.0.1:" + mistral.getAddress().getPort()
         };
         try {
@@ -130,7 +87,6 @@ class ChatStreamTests {
                     assertThat(reader.readLine()).isEmpty();
                     assertThat(reader.readLine()).isNull();
                 }
-                assertThat(modelRequest.get()).contains("search_datasets", "Local dataset");
             }
             try (var app = SpringApplication.run(AgentApplication.class, settings)) {
                 var port = app.getEnvironment().getRequiredProperty("local.server.port");

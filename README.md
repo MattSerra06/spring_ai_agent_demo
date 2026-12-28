@@ -1,4 +1,4 @@
-# Local chat
+# 01 — A conversational agent with Spring AI
 
 Java 25, Spring Boot 4.2.1, Angular 22 and Node.js 24.15+.
 
@@ -15,9 +15,19 @@ Open [the chat](http://127.0.0.1:8080/). After building the frontend, you can al
 
 Set `MISTRAL_API_KEY` in the environment used to launch Spring Boot. Optionally set `MISTRAL_MODEL` to override `mistral-5-0-flash`.
 
-## Data.gouv.fr
+## Clever Cloud
 
-The agent discovers read-only tools from [data.gouv.fr](https://github.com/datagouv/datagouv-mcp) over Streamable HTTP at startup. No additional key is required. Tool arguments are sent to the public server. To run without MCP, set `SPRING_AI_MCP_CLIENT_ENABLED=false`.
+Use one Java Maven application at the repository root, tracking `article/01-conversational-agent`. Link a PostgreSQL add-on. The `clever` profile reads its connection variables and listens on port 8080. The pre-build hook compiles Angular before Maven copies it into the JAR.
+
+```dotenv
+CC_JAVA_VERSION=25
+CC_NODE_VERSION=24
+CC_PRE_BUILD_HOOK=cd frontend && npm ci && npm run build
+CC_JAR_PATH=target/spring-ai-agent-0.0.1-SNAPSHOT.jar
+SPRING_PROFILES_ACTIVE=clever
+```
+
+Set `MISTRAL_API_KEY` separately in the application environment. Keep the demo access-restricted. The chat endpoint has no authentication, per-user session checks or usage limits.
 
 ## Streaming
 
@@ -33,4 +43,4 @@ data: {"type":"done"}
 
 For the next message, send `{"message":"Continue","sessionId":"abc"}` to the same endpoint using the returned ID. Each stream starts with the session ID. An unknown ID returns HTTP 404. A model failure can end the stream with an `error` event instead of `done`.
 
-The server stores conversation history in PostgreSQL. Reuse the same session ID after restarting the application to continue a conversation. The browser still lists, searches and reopens conversations from the current tab until reload. In-flight agent checkpoints remain in memory.
+The server stores conversation history in PostgreSQL. Reuse the same session ID after restarting the application to continue a conversation. The browser still lists, searches and reopens conversations from the current tab until reload.

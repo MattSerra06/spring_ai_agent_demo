@@ -13,9 +13,6 @@ spring:
   threads:
     virtual:
       enabled: true
-  web:
-    resources:
-      static-locations: file:./frontend/dist/browser/,classpath:/static/
   application:
     name: spring-ai-agent
   ai:
@@ -24,13 +21,6 @@ spring:
         jdbc:
           initialize-schema: always
           continue-on-error: false
-    mcp:
-      client:
-        streamable-http:
-          connections:
-            datagouv:
-              url: https://mcp.data.gouv.fr
-              endpoint: /mcp
     mistralai:
       api-key: ${MISTRAL_API_KEY}
       chat:

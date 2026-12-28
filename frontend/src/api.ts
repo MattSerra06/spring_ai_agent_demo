@@ -20,7 +20,13 @@ export async function listSessions(): Promise<Session[]> {
     body: JSON.stringify(ids)
   });
   if (!response.ok) throw new Error(response.statusText);
-  return response.json();
+  const sessions: Session[] = await response.json();
+  if (sessions.length < ids.length) {
+    const available = new Set(sessions.map(session => session.id));
+    const removed = new Set(ids.filter(id => !available.has(id)));
+    localStorage.setItem(sessionsKey, JSON.stringify(savedIds().filter(id => !removed.has(id))));
+  }
+  return sessions;
 }
 
 export async function deleteSession(sessionId: string): Promise<void> {

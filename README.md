@@ -43,6 +43,10 @@ Spring AI stores the first line of the opening message (up to 80 characters) as 
 
 Treat the session ID as a secret. Anyone with the ID can read, continue or delete that chat. Confirming deletion sends `DELETE /api/chat/{sessionId}` to remove the session and its messages from the server. Clearing local storage only forgets IDs on this browser. Each session expires 30 days after creation. Expiry blocks access without deleting stored messages.
 
+### Daily purge
+
+Set `CHAT_PURGE_ENABLED=true` on the demo and restart it to permanently delete all sessions created before 02:00 Europe/Paris each day, including active sessions. PostgreSQL also deletes the related events and index entries. The job runs at 03:00 when the clocks jump forward and at the first 02:00 when they go back. It requires the application to be running at the scheduled time. The purge is disabled by default.
+
 ## Streaming
 
 Send `POST /api/chat` with `{"message":"Hello"}`. Spring AI creates the session and generates its ID. Angular reads the SSE response directly with `fetch`.

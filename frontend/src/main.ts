@@ -1,7 +1,7 @@
 import { Component, ElementRef, signal, viewChild } from '@angular/core';
 import { bootstrapApplication } from '@angular/platform-browser';
 import * as api from './api';
-import { Session, SessionDetails, sessionTurns, Turn } from './chat';
+import { Session, sessionTurns, Turn } from './chat';
 import { Icon } from './icon';
 import { Markdown } from './markdown';
 
@@ -21,7 +21,8 @@ class App {
   private scrollFrame = 0;
 
   readonly sidebar = signal(!this.mobile.matches);
-  readonly sessions = signal<Session[]>(api.listSessions());
+  readonly sessions = signal<Session[]>([]);
+  readonly pendingDeletion = signal<Session | null>(null);
   readonly active = signal<Session | null>(null);
   readonly turns = signal<Turn[]>([]);
   readonly streaming = signal(false);
@@ -29,6 +30,17 @@ class App {
   readonly snackbar = signal<{ message: string; question?: string } | null>(null);
   readonly draft = signal('');
   readonly date = new Intl.DateTimeFormat('en-US', { day: 'numeric', month: 'short' });
+
+  async ngOnInit(): Promise<void> {
+    this.loading.set(true);
+    try {
+      this.sessions.set(await api.listSessions());
+    } catch {
+      this.showError('Could not load chat history. Reload to try again.');
+    } finally {
+      this.loading.set(false);
+    }
+  }
 
   private showError(message: string, question?: string): void {
     this.dismissError();
@@ -42,7 +54,7 @@ class App {
   }
 
   closeMobileMenu() {
-    if (this.mobile.matches) this.sidebar.set(false);
+    if (this.mobile.matches && !this.pendingDeletion()) this.sidebar.set(false);
   }
 
   async restoreSessions(input: HTMLInputElement): Promise<void> {
@@ -57,16 +69,27 @@ class App {
         return;
       }
       api.rememberSessions(ids);
-      this.sessions.set(api.listSessions());
-      await this.select(this.sessions()[0]);
+      this.sessions.set(await api.listSessions());
+      const restored = this.sessions().find(session => ids.includes(session.id));
+      if (restored) await this.select(restored);
+      else this.showError('No available chats found in this file.');
     } catch {
       this.showError('Could not restore chats from this file.');
     }
   }
 
-  private summary(session: SessionDetails): Session {
-    const title = session.title ?? session.messages[0]?.text ?? 'New chat';
-    return { id: session.id, createdAt: session.createdAt, title };
+  async deleteSession(session: Session): Promise<void> {
+    this.loading.set(true);
+    try {
+      await api.deleteSession(session.id);
+      this.sessions.update(sessions => sessions.filter(item => item.id !== session.id));
+    } catch {
+      this.showError('Could not delete this chat. Please try again.');
+      return;
+    } finally {
+      this.loading.set(false);
+    }
+    if (this.active()?.id === session.id) await this.select(null);
   }
 
   async select(session: Session | null): Promise<void> {
@@ -80,11 +103,7 @@ class App {
         this.showError('Could not open this chat. Your history is unchanged.');
         return;
       }
-      const selected = details ? this.summary(details) : null;
-      if (selected) {
-        this.sessions.update(sessions => sessions.map(item => item.id === selected.id ? selected : item));
-      }
-      this.active.set(selected);
+      this.active.set(session);
       this.turns.set(details ? sessionTurns(details) : []);
       this.setDraft('');
       this.autoScroll = true;

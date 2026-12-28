@@ -16,6 +16,7 @@ import org.springframework.ai.session.Session;
 import org.springframework.ai.session.SessionService;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.util.StringUtils;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Instant;
@@ -43,12 +44,28 @@ public class ChatServiceImpl implements ChatService {
     }
 
     @Override
+    public List<SessionSummary> getSessionSummaries(List<String> sessionIds) {
+        return sessionIds.stream()
+                .filter(StringUtils::hasText)
+                .distinct()
+                .map(sessionService::findById)
+                .filter(ChatServiceImpl::isActive)
+                .map(session -> new SessionSummary(session.id(), title(session), session.createdAt().toEpochMilli()))
+                .toList();
+    }
+
+    @Override
     public SessionDetails getSession(String sessionId) {
         Session session = requireActiveSession(sessionId);
         List<SessionMessage> messages = sessionService.getEvents(sessionId, CHAT_MESSAGES).stream()
                 .map(event -> new SessionMessage(event.getMessageType().getValue(), event.getMessage().getText()))
                 .toList();
         return new SessionDetails(session.id(), title(session), session.createdAt().toEpochMilli(), messages);
+    }
+
+    @Override
+    public void deleteSession(String sessionId) {
+        sessionService.delete(sessionId);
     }
 
     @Override
@@ -79,20 +96,37 @@ public class ChatServiceImpl implements ChatService {
     }
 
     private Session createSession(String message) {
+        return sessionService.create(CreateSessionRequest.builder().metadata("title", firstLine(message)).build());
+    }
+
+    private static String firstLine(String message) {
         String title = message.strip().lines().findFirst().orElseThrow();
         if (title.codePointCount(0, title.length()) > 80) {
             title = title.substring(0, title.offsetByCodePoints(0, 79)).stripTrailing() + "…";
         }
-        return sessionService.create(CreateSessionRequest.builder().metadata("title", title).build());
+        return title;
     }
 
-    private static String title(Session session) {
-        return (String) session.metadata().get("title");
+    private String title(Session session) {
+        if (session.metadata().get("title") instanceof String title) {
+            return title;
+        }
+        return sessionService.getEvents(session.id(), CHAT_MESSAGES).stream()
+                .filter(event -> event.getMessageType() == MessageType.USER)
+                .map(event -> event.getMessage().getText())
+                .filter(StringUtils::hasText)
+                .findFirst()
+                .map(ChatServiceImpl::firstLine)
+                .orElse("Untitled chat");
+    }
+
+    private static boolean isActive(Session session) {
+        return session != null && session.expiresAt() != null && session.expiresAt().isAfter(Instant.now());
     }
 
     private Session requireActiveSession(String sessionId) {
         Session session = sessionId.isBlank() ? null : sessionService.findById(sessionId);
-        if (session == null || session.expiresAt() == null || !session.expiresAt().isAfter(Instant.now())) {
+        if (!isActive(session)) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         }
         return session;

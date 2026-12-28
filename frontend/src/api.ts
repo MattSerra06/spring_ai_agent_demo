@@ -11,9 +11,22 @@ export function rememberSessions(ids: string[]): void {
   localStorage.setItem(sessionsKey, JSON.stringify([...new Set([...ids, ...savedIds()])]));
 }
 
-export function listSessions(): Session[] {
+export async function listSessions(): Promise<Session[]> {
   const ids = savedIds();
-  return ids.map((id, index) => ({ id, title: `Chat ${ids.length - index}` }));
+  if (!ids.length) return [];
+  const response = await fetch(`${chatUrl}/summaries`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(ids)
+  });
+  if (!response.ok) throw new Error(response.statusText);
+  return response.json();
+}
+
+export async function deleteSession(sessionId: string): Promise<void> {
+  const response = await fetch(`${chatUrl}/${encodeURIComponent(sessionId)}`, { method: 'DELETE' });
+  if (!response.ok) throw new Error(response.statusText);
+  localStorage.setItem(sessionsKey, JSON.stringify(savedIds().filter(id => id !== sessionId)));
 }
 
 export async function getSession(sessionId: string): Promise<SessionDetails | null> {

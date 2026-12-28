@@ -3,6 +3,7 @@ import { Component, input } from '@angular/core';
 const paths = {
   panel: 'M5 4h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V6q0-2 2-2ZM9 4v16',
   plus: 'M12 5v14M5 12h14',
+  trash: 'M3 6h18M9 6V3h6v3M5 6l1 14q0 1 1 1h10q1 0 1-1l1-14M10 10v7m4-7v7',
   arrow: 'M12 20V4m-7 7 7-7 7 7',
   down: 'M6 9l6 6 6-6',
   close: 'M6 6l12 12M6 18 18 6',

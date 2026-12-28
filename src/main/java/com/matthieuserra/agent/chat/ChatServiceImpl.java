@@ -1,6 +1,7 @@
 package com.matthieuserra.agent.chat;
 
 import com.matthieuserra.agent.AgentService;
+import com.matthieuserra.agent.chat.SessionDetails.SessionMessage;
 import io.spring.streamsource.SinkCompleteException;
 import io.spring.streamsource.Source;
 import io.spring.streamsource.task.SourceTask;
@@ -17,6 +18,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CancellationException;
@@ -26,7 +28,7 @@ public class ChatServiceImpl implements ChatService {
 
     private static final Logger log = LoggerFactory.getLogger(ChatServiceImpl.class);
     private static final EventFilter CHAT_MESSAGES = EventFilter.builder()
-            .messageTypes(Set.of(MessageType.USER, MessageType.ASSISTANT, MessageType.TOOL))
+            .messageTypes(Set.of(MessageType.USER, MessageType.ASSISTANT))
             .excludeSynthetic(true)
             .build();
 
@@ -43,7 +45,10 @@ public class ChatServiceImpl implements ChatService {
     @Override
     public SessionDetails getSession(String sessionId) {
         Session session = requireActiveSession(sessionId);
-        return SessionDetails.from(session, sessionService.getEvents(sessionId, CHAT_MESSAGES));
+        List<SessionMessage> messages = sessionService.getEvents(sessionId, CHAT_MESSAGES).stream()
+                .map(event -> new SessionMessage(event.getMessageType().getValue(), event.getMessage().getText()))
+                .toList();
+        return new SessionDetails(session.id(), session.createdAt().toEpochMilli(), messages);
     }
 
     @Override

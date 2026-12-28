@@ -55,6 +55,6 @@ data: {"type":"text","text":"Hi"}
 data: {"type":"done"}
 ```
 
-Each finished tool call emits one `tool_call` event. `status` is `SUCCESS` or `FAILURE`. The `output` field holds the result or the error message. The agent can continue after a tool failure. The browser renders tool inputs, outputs and errors as plain text, including when reopening the session.
+Each finished tool call emits one `tool_call` event. `status` is `SUCCESS` or `FAILURE`. The `output` field holds the result or the error message. The agent can continue after a tool failure. Tool calls appear only in the live stream. Reopening a chat restores the user and assistant messages.
 
 For the next message, send `{"message":"Continue","sessionId":"abc"}` using the ID from the first event. An unknown or expired session returns HTTP 404. A model failure can end the stream with an `error` event instead of `done`.

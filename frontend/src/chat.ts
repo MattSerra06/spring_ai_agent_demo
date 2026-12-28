@@ -23,19 +23,17 @@ export type ChatEvent =
 export interface SessionDetails {
   id: string;
   createdAt: number;
-  messages: (
-    | { role: 'user' | 'assistant'; text: string }
-    | { role: 'tool'; toolCall: ToolCall }
-  )[];
+  messages: { role: 'user' | 'assistant'; text: string | null }[];
 }
 
 export function sessionTurns(session: SessionDetails): Turn[] {
   const turns: Turn[] = [];
   for (const message of session.messages) {
+    if (!message.text) continue;
     if (message.role === 'user') {
       turns.push(new Turn(message.text, []));
     } else {
-      turns.at(-1)?.apply(message.role === 'tool' ? message.toolCall : { type: 'text', text: message.text });
+      turns.at(-1)?.apply({ type: 'text', text: message.text });
     }
   }
   return turns;

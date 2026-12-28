@@ -218,10 +218,7 @@ class ChatStreamTests {
         assertThat(session.getHeaderField("Cache-Control")).isEqualTo("no-store");
         String history = readBody(session);
         assertThat(history).containsSubsequence(sessionId, "user", "Hi", "assistant", "Hello world");
-        JsonNode messages = json.readTree(history).get("messages");
-        assertThat(messages.get(1).get("role").asString()).isEqualTo("tool");
-        assertThat(verifyToolCall(messages.get(1).get("toolCall")))
-                .isNotEqualTo(verifyToolCall(messages.get(2).get("toolCall")));
+        assertThat(history).doesNotContain("\"tool\"", "toolCall", "search_datasets", "linkup_search", "Search quota exceeded");
 
         HttpURLConnection followUp = resume(chatUri, sessionId);
         assertThat(readBody(followUp)).contains("\"sessionId\":\"" + sessionId + "\"", "\"type\":\"done\"");

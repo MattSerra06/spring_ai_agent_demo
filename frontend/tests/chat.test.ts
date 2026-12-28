@@ -8,6 +8,7 @@ test('restores a session as completed turns in message order', () => {
     createdAt: 0,
     messages: [
       { role: 'user', text: 'First question' },
+      { role: 'assistant', text: null },
       { role: 'assistant', text: 'First reply' },
       { role: 'user', text: 'Second question' },
       { role: 'assistant', text: 'Second reply' }
@@ -61,18 +62,6 @@ test('keeps inputs and outcomes together when the same tool runs twice', () => {
   turn.apply(failure);
   turn.apply({ type: 'text', text: 'À Lyon' });
   assert.deepEqual(turn.blocks, [success, failure, { type: 'text', text: 'À Lyon' }]);
-
-  const [restored] = sessionTurns({
-    id: 'test',
-    createdAt: 0,
-    messages: [
-      { role: 'user', text: 'Où ?' },
-      { role: 'tool', toolCall: success },
-      { role: 'tool', toolCall: failure },
-      { role: 'assistant', text: 'À Lyon' }
-    ]
-  });
-  assert.deepEqual(restored.blocks, turn.blocks);
 });
 
 test('a stream error keeps the partial answer visible', () => {

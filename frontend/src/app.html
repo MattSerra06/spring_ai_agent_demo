@@ -9,9 +9,6 @@
         <app-icon name="panel"/>
       </button>
     </div>
-    <button class="find" (click)="query.value = ''; openSearch()">
-      <app-icon name="search"/> Search
-    </button>
     <h2>History</h2>
     <nav>
       @for (item of sessions(); track item.id) {
@@ -24,6 +21,10 @@
         <p>Your chats will appear here.</p>
       }
     </nav>
+    <input hidden #backup type="file" accept=".json" (change)="restoreSessions(backup)">
+    <button class="restore" [disabled]="loading() || streaming()" (click)="backup.click()">
+      <app-icon name="history"/> Restore chat IDs
+    </button>
   </aside>
 }
 
@@ -122,30 +123,3 @@
     </button>
   </div>
 }
-
-<dialog #dialog aria-labelledby="search-title" (close)="resetSearch()">
-  <div class="dialog-header">
-    <h2 id="search-title">Search chats</h2>
-    <button class="square" aria-label="Close" (click)="dialog.close()"><app-icon name="close"/></button>
-  </div>
-  <label for="query">What are you looking for in your previous chats?</label>
-  <form (submit)="$event.preventDefault(); search(query.value)">
-    <input #query id="query" autofocus autocomplete="off" placeholder="Public transport in Lyon" (input)="resetSearch()">
-    <button class="send" aria-label="Search"><app-icon name="search"/></button>
-  </form>
-  <input hidden #backup type="file" accept=".json" (change)="restoreSessions(backup)">
-  <button class="restore" [disabled]="loading() || streaming()" (click)="backup.click()">
-    <app-icon name="history"/> Restore chat IDs
-  </button>
-  <div aria-live="polite">
-    @if (results(); as matches) {
-      @for (item of matches; track item.id) {
-        <button class="session" [title]="item.title" [disabled]="streaming() || loading()" (click)="dialog.close(); select(item)">
-          <app-icon name="history"/><span>{{ item.title }}</span>@if (item.createdAt) { <time>{{ date.format(item.createdAt) }}</time> }
-        </button>
-      } @empty {
-        <p>No chats found.</p>
-      }
-    }
-  </div>
-</dialog>

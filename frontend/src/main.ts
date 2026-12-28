@@ -13,7 +13,6 @@ import { Markdown } from './markdown';
 })
 class App {
   readonly mobile = matchMedia('(max-width: 760px)');
-  private readonly dialog = viewChild.required<ElementRef<HTMLDialogElement>>('dialog');
   private readonly editor = viewChild.required<ElementRef<HTMLTextAreaElement>>('editor');
   private readonly thread = viewChild.required<ElementRef<HTMLElement>>('thread');
   private currentRequest?: AbortController;
@@ -23,7 +22,6 @@ class App {
 
   readonly sidebar = signal(!this.mobile.matches);
   readonly sessions = signal<Session[]>(api.listSessions());
-  readonly results = signal<Session[] | null>(null);
   readonly active = signal<Session | null>(null);
   readonly turns = signal<Turn[]>([]);
   readonly streaming = signal(false);
@@ -47,19 +45,9 @@ class App {
     if (this.mobile.matches) this.sidebar.set(false);
   }
 
-  openSearch() {
-    this.resetSearch();
-    this.dialog().nativeElement.showModal();
-  }
-
-  resetSearch(): void {
-    this.results.set(null);
-  }
-
   async restoreSessions(input: HTMLInputElement): Promise<void> {
     const file = input.files?.[0];
     if (!file) return;
-    this.dialog().nativeElement.close();
     input.value = '';
     try {
       const ids: unknown = JSON.parse(await file.text());
@@ -73,25 +61,6 @@ class App {
       await this.select(this.sessions()[0]);
     } catch {
       this.showError('Could not restore chats from this file.');
-    }
-  }
-
-  async search(query: string): Promise<void> {
-    const keyword = query.trim().toLowerCase();
-    if (!keyword || this.loading()) return;
-    this.loading.set(true);
-    try {
-      const sessions = await Promise.all(this.sessions().map(session => api.getSession(session.id)));
-      this.results.set(sessions
-        .filter((session): session is SessionDetails => session !== null)
-        .filter(session => session.messages.some(message =>
-          message.role === 'user' && message.text.toLowerCase().includes(keyword)))
-        .map(session => this.summary(session)));
-    } catch {
-      this.dialog().nativeElement.close();
-      this.showError('Could not search your sessions. Please try again.');
-    } finally {
-      this.loading.set(false);
     }
   }
 

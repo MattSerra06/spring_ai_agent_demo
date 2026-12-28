@@ -4,21 +4,29 @@ export interface Session {
   createdAt?: number;
 }
 
-export interface ChatEvent {
-  type: 'session' | 'reasoning' | 'tool_start' | 'tool_end' | 'text' | 'done' | 'error';
-  sessionId?: string;
-  code?: number;
-  id?: string;
-  text?: string | null;
-  summary?: string | null;
-  name?: string;
-  intent?: string;
+interface ToolCall {
+  type: 'tool_call';
+  name: string;
+  status: 'SUCCESS' | 'FAILURE';
+  input: string;
+  output: string;
 }
+
+export type ChatEvent =
+  | { type: 'session'; sessionId: string }
+  | { type: 'reasoning'; text: string | null; summary?: string | null }
+  | ToolCall
+  | { type: 'text'; text: string }
+  | { type: 'done' }
+  | { type: 'error'; text: string; code?: number };
 
 export interface SessionDetails {
   id: string;
   createdAt: number;
-  messages: { role: 'user' | 'assistant'; text: string }[];
+  messages: (
+    | { role: 'user' | 'assistant'; text: string }
+    | { role: 'tool'; toolCall: ToolCall }
+  )[];
 }
 
 export function sessionTurns(session: SessionDetails): Turn[] {
@@ -27,32 +35,22 @@ export function sessionTurns(session: SessionDetails): Turn[] {
     if (message.role === 'user') {
       turns.push(new Turn(message.text, []));
     } else {
-      turns.at(-1)?.apply({ type: 'text', text: message.text });
+      turns.at(-1)?.apply(message.role === 'tool' ? message.toolCall : { type: 'text', text: message.text });
     }
   }
   return turns;
 }
 
-type Step =
-  | { kind: 'reasoning'; text: string }
-  | { kind: 'tool'; id?: string; name?: string; intent?: string; status: 'pending' | 'done' | 'failed' };
+type Block =
+  | { type: 'reasoning'; text: string; expanded: boolean }
+  | ToolCall
+  | { type: 'text'; text: string };
 
-class Activity {
-  readonly kind = 'activity';
-  steps: Step[] = [];
-  expanded = true;
-  calls = 0;
-}
-
-type Block = Activity | { kind: 'text'; text: string };
-
-// A model can announce an action, call tools, then speak again in the same turn.
 export class Turn {
   question: string;
-  blocks: Block[] = [new Activity()];
+  blocks: Block[] = [];
   error = '';
   finished = false;
-  private pending = new Map<string | undefined, Step>();
 
   constructor(question: string, events?: ChatEvent[]) {
     this.question = question;
@@ -62,56 +60,29 @@ export class Turn {
     }
   }
 
-  private activity(): Activity {
-    const last = this.blocks.at(-1);
-    if (last?.kind === 'activity') return last;
-    const activity = new Activity();
-    this.blocks.push(activity);
-    return activity;
-  }
-
   apply(event: ChatEvent) {
-    const { type, id, text, name, intent } = event;
-    switch (type) {
+    const last = this.blocks.at(-1);
+    switch (event.type) {
       case 'reasoning': {
-        const fragment = text || event.summary;
+        const fragment = event.text || event.summary;
         if (!fragment) break;
-        const steps = this.activity().steps;
-        const previous = steps.at(-1);
-        if (previous?.kind === 'reasoning') previous.text += fragment;
-        else steps.push({ kind: 'reasoning', text: fragment });
+        if (last?.type === 'reasoning') last.text += fragment;
+        else this.blocks.push({ type: 'reasoning', text: fragment, expanded: true });
         break;
       }
-      case 'tool_start': {
-        const activity = this.activity();
-        const tool: Step = { kind: 'tool', id, name, intent, status: 'pending' };
-        activity.steps.push(tool);
-        activity.calls++;
-        this.pending.set(id, tool);
+      case 'tool_call':
+        if (last?.type === 'reasoning') last.expanded = false;
+        this.blocks.push(event);
         break;
-      }
-      case 'tool_end': {
-        const tool = this.pending.get(id);
-        if (tool?.kind === 'tool') tool.status = text === 'failed' ? 'failed' : 'done';
-        this.pending.delete(id);
-        break;
-      }
-      case 'text': {
-        if (!text) break;
-        const last = this.blocks.at(-1);
-        if (last?.kind === 'text') last.text += text;
-        else {
-          if (!text.trim()) break;
-          if (last?.kind === 'activity') {
-            if (last.steps.length) last.expanded = false;
-            else this.blocks.pop();
-          }
-          this.blocks.push({ kind: 'text', text });
+      case 'text':
+        if (last?.type === 'text') last.text += event.text;
+        else if (event.text.trim()) {
+          if (last?.type === 'reasoning') last.expanded = false;
+          this.blocks.push({ type: 'text', text: event.text });
         }
         break;
-      }
       case 'error':
-        this.error = text || 'The response was interrupted.';
+        this.error = event.text || 'The response was interrupted.';
         this.finished = true;
         break;
       case 'done':

@@ -1,8 +1,8 @@
-# 01 — A conversational agent with Spring AI
+# 02 — MCP tool calling with Spring AI
 
 Java 25, Spring Boot 4.2.1, Angular 22 and Node.js 24.15+.
 
-Create a PostgreSQL database named `spring_ai_agent` and set `DATABASE_PASSWORD` and `MISTRAL_API_KEY` before starting the application. The defaults are `DATABASE_USER=postgres` and `DATABASE_URL=jdbc:postgresql://localhost:5432/spring_ai_agent`. For a hosted database, supply a JDBC URL and credentials through those environment variables. Spring AI creates its session tables on startup, so the database user needs schema creation privileges. Tests use an isolated H2 database.
+Create a PostgreSQL database named `spring_ai_agent` and set `DATABASE_PASSWORD`, `MISTRAL_API_KEY` and `LINKUP_API_KEY` before starting the application. The defaults are `DATABASE_USER=postgres` and `DATABASE_URL=jdbc:postgresql://localhost:5432/spring_ai_agent`. For a hosted database, supply a JDBC URL and credentials through those environment variables. Spring AI creates its session tables on startup, so the database user needs schema creation privileges. Tests use an isolated H2 database and local HTTP servers.
 
 ```powershell
 npm.cmd --prefix frontend ci
@@ -13,11 +13,17 @@ java -jar target/spring-ai-agent-0.0.1-SNAPSHOT.jar
 
 Open [the chat](http://127.0.0.1:8080/). After building the frontend, you can also run `AgentApplication` from IntelliJ.
 
-Set `MISTRAL_API_KEY` in the environment used to launch Spring Boot. Optionally set `MISTRAL_MODEL` to override `mistral-5-0-flash`.
+Optionally set `MISTRAL_MODEL` to override `mistral-5-0-flash`.
+
+## MCP tools
+
+Spring AI discovers tools over Streamable HTTP at startup. [data.gouv.fr](https://github.com/datagouv/datagouv-mcp) provides French public data. [Linkup](https://github.com/LinkupPlatform/linkup-mcp-server) provides web search and page retrieval. Only requests to Linkup carry the `LINKUP_API_KEY` bearer token.
+
+Try asking “Find the DVF property transactions dataset on data.gouv.fr and use Linkup to find the official explanation of its coverage.” Tool arguments go to the corresponding remote server.
 
 ## Clever Cloud
 
-Use one Java Maven application at the repository root, tracking `article/01-conversational-agent`. Link a PostgreSQL add-on. The `clever` profile reads its connection variables and listens on port 8080. The pre-build hook compiles Angular before Maven copies it into the JAR.
+To deploy this version, use one Java Maven application at the repository root, tracking `article/02-mcp-tool-calling`. Link a PostgreSQL add-on. The `clever` profile reads its connection variables and listens on port 8080. The pre-build hook compiles Angular before Maven copies it into the JAR.
 
 ```dotenv
 CC_JAVA_VERSION=25
@@ -27,7 +33,7 @@ CC_JAR_PATH=target/spring-ai-agent-0.0.1-SNAPSHOT.jar
 SPRING_PROFILES_ACTIVE=clever
 ```
 
-Set `MISTRAL_API_KEY` separately in the application environment. Restrict access to the demo to control model costs. Anyone who can reach the app can start a new chat.
+Set `MISTRAL_API_KEY` and `LINKUP_API_KEY` separately in the application environment. Anyone who can reach the app can start a new chat and consume Mistral and Linkup credits.
 
 ## Sessions
 
@@ -42,9 +48,13 @@ Send `POST /api/chat` with `{"message":"Hello"}`. The server generates a session
 ```text
 data: {"type":"session","sessionId":"abc"}
 
+data: {"type":"tool_call","name":"search_datasets","status":"SUCCESS","input":"{\"query\":\"DVF\"}","output":"[]"}
+
 data: {"type":"text","text":"Hi"}
 
 data: {"type":"done"}
 ```
+
+Each finished tool call emits one `tool_call` event. `status` is `SUCCESS` or `FAILURE`. The `output` field holds the result or the error message. The agent can continue after a tool failure. The browser renders tool inputs, outputs and errors as plain text, including when reopening the session.
 
 For the next message, send `{"message":"Continue","sessionId":"abc"}` using the ID from the first event. An unknown or expired session returns HTTP 404. A model failure can end the stream with an `error` event instead of `done`.

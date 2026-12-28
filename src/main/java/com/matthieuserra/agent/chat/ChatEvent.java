@@ -15,6 +15,11 @@ public sealed interface ChatEvent {
     @JsonTypeName("reasoning")
     record Reasoning(String text, String summary) implements ChatEvent {}
 
+    @JsonTypeName("tool_call")
+    record ToolCall(String name, Status status, String input, String output) implements ChatEvent {
+        public enum Status { SUCCESS, FAILURE }
+    }
+
     @JsonTypeName("error")
     record Error(int code, String text) implements ChatEvent {}
 

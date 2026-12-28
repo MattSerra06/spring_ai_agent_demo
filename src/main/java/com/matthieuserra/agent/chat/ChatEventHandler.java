@@ -1,9 +1,11 @@
 package com.matthieuserra.agent.chat;
 
+import com.matthieuserra.agent.chat.ChatEvent.ToolCall;
 import io.spring.streamsource.Sink;
 import org.springframework.ai.agent.AgentEvent;
 import org.springframework.ai.agent.RunEvent;
 import org.springframework.ai.agent.model.ModelEvent;
+import org.springframework.ai.agent.tools.ToolEvent;
 import org.springframework.ai.chat.model.frame.ChatModelFrame;
 import org.springframework.ai.retry.NonTransientAiException;
 import org.springframework.ai.retry.TransientAiException;
@@ -25,6 +27,10 @@ public class ChatEventHandler {
                     sink.send(new ChatEvent.Token(text));
             case ModelEvent.ModelFrameEvent(_, ChatModelFrame.ReasoningDelta(String text, String summary)) ->
                     sink.send(new ChatEvent.Reasoning(text, summary));
+            case ToolEvent.ToolCallCompletedEvent call ->
+                    sink.send(new ToolCall(call.name(), ToolCall.Status.SUCCESS, call.arguments(), call.result()));
+            case ToolEvent.ToolCallFailedEvent call ->
+                    sink.send(new ToolCall(call.name(), ToolCall.Status.FAILURE, call.arguments(), call.error().getMessage()));
             case RunEvent.RunFailedEvent failure -> throw failure.error();
             default -> {}
         }

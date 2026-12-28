@@ -19,6 +19,14 @@ spring:
   application:
     name: spring-ai-agent
   ai:
+    mcp:
+      client:
+        streamable-http:
+          connections:
+            datagouv:
+              url: https://mcp.data.gouv.fr
+            linkup:
+              url: https://mcp.linkup.so
     session:
       time-to-live: 30d
       repository:

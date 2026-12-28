@@ -15,8 +15,8 @@ test('restores a session as completed turns in message order', () => {
   });
   assert.deepEqual(turns.map(turn => turn.question), ['First question', 'Second question']);
   assert.deepEqual(turns.map(turn => turn.blocks), [
-    [{ kind: 'text', text: 'First reply' }],
-    [{ kind: 'text', text: 'Second reply' }]
+    [{ type: 'text', text: 'First reply' }],
+    [{ type: 'text', text: 'Second reply' }]
   ]);
   assert.ok(turns.every(turn => turn.finished));
 });
@@ -43,40 +43,36 @@ test('streams reasoning with nullable text and summary until the first answer to
   turn.apply({ type: 'text', text: ' ' });
   const activity = turn.blocks[0];
   assert.equal(activity.expanded, true);
-  assert.deepEqual(activity.steps, [{ kind: 'reasoning', text: 'Checking sources.' }]);
+  assert.equal(activity.text, 'Checking sources.');
   turn.apply({ type: 'text', text: 'Answer' });
   assert.equal(activity.expanded, false);
-  assert.deepEqual(turn.blocks[1], { kind: 'text', text: 'Answer' });
+  assert.deepEqual(turn.blocks[1], { type: 'text', text: 'Answer' });
 });
 
-test('groups reasoning in order, preserving concurrent calls, their intents and outcomes on replay', () => {
-  const events: ChatEvent[] = [
-    { type: 'reasoning', text: 'pre' },
-    { type: 'reasoning', text: 'mier' },
-    { type: 'tool_start', name: 'lookup', id: 'a', intent: 'Chercher Lyon' },
-    { type: 'tool_start', name: 'lookup', id: 'b', intent: 'Chercher Paris' },
-    { type: 'tool_end', id: 'b', text: 'failed' },
-    { type: 'tool_end', id: 'a' },
-    { type: 'reasoning', text: 'ensuite' }
-  ];
+test('keeps inputs and outcomes together when the same tool runs twice', () => {
+  const success: ChatEvent = {
+    type: 'tool_call', name: 'lookup', status: 'SUCCESS', input: '{"city":"Lyon"}', output: '42'
+  };
+  const failure: ChatEvent = {
+    type: 'tool_call', name: 'lookup', status: 'FAILURE', input: '{"city":"Paris"}', output: 'Quota exceeded'
+  };
   const turn = new Turn('Où ?');
-  events.forEach(event => turn.apply(event));
-  assert.equal(turn.blocks[0].expanded, true);
-  assert.deepEqual(turn.blocks[0].steps, [
-    { kind: 'reasoning', text: 'premier' },
-    { kind: 'tool', name: 'lookup', id: 'a', intent: 'Chercher Lyon', status: 'done' },
-    { kind: 'tool', name: 'lookup', id: 'b', intent: 'Chercher Paris', status: 'failed' },
-    { kind: 'reasoning', text: 'ensuite' }
-  ]);
-  turn.apply({ type: 'text', text: 'À ' });
-  assert.equal(turn.blocks[0].expanded, false);
-  turn.blocks[0].expanded = true;
-  turn.apply({ type: 'text', text: 'Lyon' });
-  assert.equal(turn.blocks[0].expanded, true);
-  assert.equal(turn.blocks.at(-1).text, 'À Lyon');
-  const replay = new Turn(turn.question, [...events, { type: 'text', text: 'À Lyon' }]);
-  assert.deepEqual(replay.blocks[0].steps, turn.blocks[0].steps);
-  assert.equal(replay.blocks[0].expanded, false);
+  turn.apply(success);
+  turn.apply(failure);
+  turn.apply({ type: 'text', text: 'À Lyon' });
+  assert.deepEqual(turn.blocks, [success, failure, { type: 'text', text: 'À Lyon' }]);
+
+  const [restored] = sessionTurns({
+    id: 'test',
+    createdAt: 0,
+    messages: [
+      { role: 'user', text: 'Où ?' },
+      { role: 'tool', toolCall: success },
+      { role: 'tool', toolCall: failure },
+      { role: 'assistant', text: 'À Lyon' }
+    ]
+  });
+  assert.deepEqual(restored.blocks, turn.blocks);
 });
 
 test('a stream error keeps the partial answer visible', () => {
@@ -88,29 +84,23 @@ test('a stream error keeps the partial answer visible', () => {
   assert.equal(turn.error, 'Erreur');
 });
 
-test('interleaves announcements, tool batches and replies in live and saved turns', () => {
+test('keeps the order of reasoning, tools and streamed text', () => {
   const events: ChatEvent[] = [
     { type: 'reasoning', text: 'Préparation' },
     { type: 'text', text: 'Je vérifie.' },
-    { type: 'tool_start', name: 'search', id: '1' },
-    { type: 'tool_end', id: '1' },
+    { type: 'tool_call', name: 'search', status: 'SUCCESS', input: '{}', output: '[]' },
     { type: 'text', text: 'Je compare.' },
-    { type: 'tool_start', name: 'read', id: '2' },
     { type: 'reasoning', text: 'Comparaison' },
     { type: 'text', text: '  ' },
+    { type: 'tool_call', name: 'read', status: 'SUCCESS', input: '{}', output: '42' },
     { type: 'text', text: 'Voici ' },
-    { type: 'tool_end', id: '2' },
     { type: 'text', text: 'les prix.' },
     { type: 'done' }
   ];
   const turn = new Turn('Prix en PACA');
-  events.slice(0, 8).forEach(event => turn.apply(event));
-  assert.equal(turn.blocks[4].expanded, true);
-  assert.equal(turn.blocks[2].expanded, false);
-  events.slice(8).forEach(event => turn.apply(event));
-  assert.deepEqual(turn.blocks.map(b => b.kind === 'text' ? b.text : b.steps.map(s => s.name ?? s.text)),
-    [['Préparation'], 'Je vérifie.', ['search'], 'Je compare.', ['read', 'Comparaison'], 'Voici les prix.']);
-  assert.equal(turn.blocks[4].steps[0].status, 'done');
+  events.forEach(event => turn.apply(event));
+  assert.deepEqual(turn.blocks.map(block => block.type === 'tool_call' ? block.name : block.text),
+    ['Préparation', 'Je vérifie.', 'search', 'Je compare.', 'Comparaison', 'read', 'Voici les prix.']);
   assert.equal(turn.blocks[4].expanded, false);
   assert.deepEqual(new Turn(turn.question, events).blocks, turn.blocks);
 });

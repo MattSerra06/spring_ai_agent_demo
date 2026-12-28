@@ -65,7 +65,9 @@ class App {
   }
 
   private summary(session: SessionDetails): Session {
-    return { id: session.id, createdAt: session.createdAt, title: session.messages[0]?.text ?? 'New chat' };
+    const first = session.messages[0];
+    const title = first?.role === 'user' ? first.text : 'New chat';
+    return { id: session.id, createdAt: session.createdAt, title };
   }
 
   async select(session: Session | null): Promise<void> {

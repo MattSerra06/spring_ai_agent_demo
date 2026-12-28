@@ -1,0 +1,39 @@
+server:
+  address: 127.0.0.1
+
+chat:
+  compaction:
+    token-threshold: 100000
+
+spring:
+  datasource:
+    url: ${DATABASE_URL:jdbc:postgresql://localhost:5432/spring_ai_agent}
+    username: ${DATABASE_USER:postgres}
+    password: ${DATABASE_PASSWORD}
+  threads:
+    virtual:
+      enabled: true
+  web:
+    resources:
+      static-locations: file:./frontend/dist/browser/,classpath:/static/
+  application:
+    name: spring-ai-agent
+  ai:
+    session:
+      repository:
+        jdbc:
+          initialize-schema: always
+          continue-on-error: false
+    mcp:
+      client:
+        streamable-http:
+          connections:
+            datagouv:
+              url: https://mcp.data.gouv.fr
+              endpoint: /mcp
+    mistralai:
+      api-key: ${MISTRAL_API_KEY}
+      chat:
+        model: ${MISTRAL_MODEL:mistral-5-0-flash}
+        reasoning-effort: high
+        temperature: 1.0

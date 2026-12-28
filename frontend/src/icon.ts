@@ -1,0 +1,29 @@
+import { Component, input } from '@angular/core';
+
+const paths = {
+  panel: 'M5 4h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V6q0-2 2-2ZM9 4v16',
+  plus: 'M12 5v14M5 12h14',
+  search: 'M17.5 10.5a7 7 0 1 1-14 0a7 7 0 1 1 14 0Zm-2 5 5 5',
+  arrow: 'M12 20V4m-7 7 7-7 7 7',
+  down: 'M6 9l6 6 6-6',
+  close: 'M6 6l12 12M6 18 18 6',
+  stop: 'M6 6h12v12H6z',
+  check: 'M4 13l5 5L20 6',
+  tool: 'M7 6 1 12l6 6M17 6l6 6-6 6M14 3l-4 18',
+  bulb: 'M9 16c0-3-4-3.5-4-7a7 7 0 0 1 14 0c0 3.5-4 4-4 7H9Zm0 3h6m-5 3h4',
+  history: 'M3 10a9 9 0 1 1 1 7M3 5v5h5m4-3v6l3 2'
+};
+
+@Component({
+  selector: 'app-icon',
+  template: `
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
+         stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path [attr.d]="paths[name()]" [attr.fill]="name() === 'stop' ? 'currentColor' : null"/>
+    </svg>
+  `
+})
+export class Icon {
+  readonly name = input.required<keyof typeof paths>();
+  readonly paths = paths;
+}

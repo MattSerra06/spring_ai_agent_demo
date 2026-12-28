@@ -1,0 +1,139 @@
+@if (sidebar()) {
+  <button class="scrim" aria-label="Close menu" (click)="sidebar.set(false)"></button>
+  <aside aria-label="Conversations">
+    <div class="actions">
+      <button class="new" [disabled]="streaming()" (click)="select(null)">
+        <app-icon name="plus"/> New chat
+      </button>
+      <button class="square" title="Hide sidebar" aria-label="Hide sidebar" (click)="sidebar.set(false)">
+        <app-icon name="panel"/>
+      </button>
+    </div>
+    <button class="find" (click)="query.value = ''; openSearch()">
+      <app-icon name="search"/> Search
+    </button>
+    <h2>History</h2>
+    <nav>
+      @for (item of sessions(); track item.id) {
+        <button class="session" [attr.aria-current]="active()?.id === item.id ? 'page' : null"
+                [title]="item.title" [disabled]="streaming()" (click)="select(item)">
+          <span>{{ item.title }}</span>
+          <time>{{ date.format(item.updatedAt) }}</time>
+        </button>
+      } @empty {
+        <p>Your chats will appear here.</p>
+      }
+    </nav>
+  </aside>
+}
+
+<main [class.empty]="!turns().length" [inert]="mobile.matches && sidebar()">
+  <header>
+    @if (!sidebar()) {
+      <button class="square" title="Show sidebar" aria-label="Show sidebar" (click)="sidebar.set(true)">
+        <app-icon name="panel"/>
+      </button>
+    }
+    @if (active(); as session) {
+      <span>{{ session.title }}</span>
+    } @else {
+      <span></span>
+    }
+    @if (!sidebar()) {
+      <button class="square" title="New chat" aria-label="New chat"
+              [disabled]="streaming()" (click)="select(null)"><app-icon name="plus"/></button>
+    }
+  </header>
+
+  <section class="thread" #thread (scroll)="follow(thread)" aria-label="Messages">
+    <div class="column">
+      @for (turn of turns(); track turn) {
+        <article>
+          <div class="question">{{ turn.question }}</div>
+          @for (block of turn.blocks; track block) {
+            @if (block.kind === 'text') {
+              <div class="answer" [innerHTML]="block.text | markdown" [attr.aria-busy]="$last && !turn.finished"></div>
+            } @else if (block.steps.length || !turn.finished) {
+              <div class="process">
+                <button [attr.aria-expanded]="block.expanded" (click)="block.expanded = !block.expanded">
+                  <app-icon name="bulb" [class.pulse]="$last && !turn.finished"/>
+                  @if (block.calls) {
+                    {{ block.calls }} tool call{{ block.calls > 1 ? 's' : '' }}
+                  } @else {
+                    {{ $last && !turn.finished ? 'Thinking…' : 'Reasoning' }}
+                  }
+                  <app-icon name="down"/>
+                </button>
+                @if (block.expanded && block.steps.length) {
+                  <ol>
+                    @for (step of block.steps; track step) {
+                      @if (step.kind === 'reasoning') {
+                        <li class="thought">{{ step.text }}</li>
+                      } @else {
+                        <li class="tool">
+                          <app-icon name="tool"/>
+                          <code>{{ step.name }}</code>
+                          @if (step.status === 'done') {
+                            <app-icon name="check" aria-label="Completed"/>
+                          } @else if (step.status === 'failed') {
+                            <span class="error">Failed</span>
+                          } @else {
+                            <span>{{ turn.finished ? 'Interrupted' : 'Running…' }}</span>
+                          }
+                          @if (step.intent) { <div>{{ step.intent }}</div> }
+                        </li>
+                      }
+                    }
+                  </ol>
+                }
+              </div>
+            }
+          }
+          @if (turn.error) {
+            <p class="error" role="alert">{{ turn.error }}
+              <button class="link" (click)="setDraft(turn.question)">Edit message</button>
+            </p>
+          }
+        </article>
+      }
+    </div>
+  </section>
+
+  <div class="column input-area">
+    @if (!turns().length) {
+      <h1>How can I help?</h1>
+    }
+    <div class="composer">
+      <textarea #editor rows="1" aria-label="Your message" [placeholder]="active() ? 'Ask a follow-up…' : 'Ask a question…'"
+                (input)="draft.set(editor.value); resize(editor)"
+                (keydown)="keydown($event)"></textarea>
+      @if (streaming()) {
+        <button class="send" title="Stop generating" aria-label="Stop generating" (click)="stop()"><app-icon name="stop"/></button>
+      } @else {
+        <button class="send" title="Send" aria-label="Send" [disabled]="!draft().trim()" (click)="send()"><app-icon name="arrow"/></button>
+      }
+    </div>
+  </div>
+</main>
+
+<dialog #dialog aria-labelledby="search-title" (close)="resetSearch()">
+  <div class="dialog-header">
+    <h2 id="search-title">Search chats</h2>
+    <button class="square" aria-label="Close" (click)="dialog.close()"><app-icon name="close"/></button>
+  </div>
+  <label for="query">What are you looking for in your previous chats?</label>
+  <form (submit)="$event.preventDefault(); search(query.value)">
+    <input #query id="query" autofocus autocomplete="off" placeholder="Public transport in Lyon" (input)="resetSearch()">
+    <button class="send" aria-label="Search"><app-icon name="search"/></button>
+  </form>
+  <div aria-live="polite">
+    @if (results(); as matches) {      @for (item of matches; track item.id) {
+        <button class="session" [title]="item.title" [disabled]="streaming()" (click)="dialog.close(); select(item)">
+          <app-icon name="history"/><span>{{ item.title }}</span><time>{{ date.format(item.updatedAt) }}</time>
+        </button>
+      } @empty {
+        <p>No chats found.</p>
+      }
+    }
+  </div>
+</dialog>

@@ -1,0 +1,36 @@
+# Local chat
+
+Java 25, Spring Boot 4.2.1, Angular 22 and Node.js 24.15+.
+
+Create a PostgreSQL database named `spring_ai_agent` and set `DATABASE_PASSWORD` and `MISTRAL_API_KEY` before starting the application. The defaults are `DATABASE_USER=postgres` and `DATABASE_URL=jdbc:postgresql://localhost:5432/spring_ai_agent`. For a hosted database, supply a JDBC URL and credentials through those environment variables. Spring AI creates its session tables on startup, so the database user needs schema creation privileges. Tests use an isolated H2 database.
+
+```powershell
+npm.cmd --prefix frontend ci
+npm.cmd --prefix frontend run build
+mvn clean package
+java -jar target/spring-ai-agent-0.0.1-SNAPSHOT.jar
+```
+
+Open [the chat](http://127.0.0.1:8080/). After building the frontend, you can also run `AgentApplication` from IntelliJ.
+
+Set `MISTRAL_API_KEY` in the environment used to launch Spring Boot. Optionally set `MISTRAL_MODEL` to override `mistral-5-0-flash`.
+
+## Data.gouv.fr
+
+The agent discovers read-only tools from [data.gouv.fr](https://github.com/datagouv/datagouv-mcp) over Streamable HTTP at startup. No additional key is required. Tool arguments are sent to the public server. To run without MCP, set `SPRING_AI_MCP_CLIENT_ENABLED=false`.
+
+## Streaming
+
+Send `POST /api/chat` with `{"message":"Hello"}`. Spring AI generates the session ID. Angular reads the SSE response directly with `fetch`.
+
+```text
+data: {"type":"session","sessionId":"abc"}
+
+data: {"type":"text","text":"Hi"}
+
+data: {"type":"done"}
+```
+
+For the next message, send `{"message":"Continue","sessionId":"abc"}` to the same endpoint using the returned ID. Each stream starts with the session ID. An unknown ID returns HTTP 404. A model failure can end the stream with an `error` event instead of `done`.
+
+The server stores conversation history in PostgreSQL. Reuse the same session ID after restarting the application to continue a conversation. The browser still lists, searches and reopens conversations from the current tab until reload. In-flight agent checkpoints remain in memory.

@@ -17,6 +17,7 @@ class App {
   private readonly editor = viewChild.required<ElementRef<HTMLTextAreaElement>>('editor');
   private readonly thread = viewChild.required<ElementRef<HTMLElement>>('thread');
   private currentRequest?: AbortController;
+  private snackbarTimer?: number;
   private autoScroll = true;
   private scrollFrame = 0;
 
@@ -27,9 +28,20 @@ class App {
   readonly turns = signal<Turn[]>([]);
   readonly streaming = signal(false);
   readonly loading = signal(false);
-  readonly sessionError = signal('');
+  readonly snackbar = signal<{ message: string; question?: string } | null>(null);
   readonly draft = signal('');
   readonly date = new Intl.DateTimeFormat('en-US', { day: 'numeric', month: 'short' });
+
+  private showError(message: string, question?: string): void {
+    this.dismissError();
+    this.snackbar.set({ message, question });
+    this.snackbarTimer = window.setTimeout(() => this.dismissError(), 8000);
+  }
+
+  dismissError(): void {
+    window.clearTimeout(this.snackbarTimer);
+    this.snackbar.set(null);
+  }
 
   closeMobileMenu() {
     if (this.mobile.matches) this.sidebar.set(false);
@@ -42,6 +54,26 @@ class App {
 
   resetSearch(): void {
     this.results.set(null);
+  }
+
+  async restoreSessions(input: HTMLInputElement): Promise<void> {
+    const file = input.files?.[0];
+    if (!file) return;
+    this.dialog().nativeElement.close();
+    input.value = '';
+    try {
+      const ids: unknown = JSON.parse(await file.text());
+      const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
+      if (!Array.isArray(ids) || !ids.length || !ids.every(id => typeof id === 'string' && uuid.test(id))) {
+        this.showError('Choose a JSON file containing chat IDs.');
+        return;
+      }
+      api.rememberSessions(ids);
+      this.sessions.set(api.listSessions());
+      await this.select(this.sessions()[0]);
+    } catch {
+      this.showError('Could not restore chats from this file.');
+    }
   }
 
   async search(query: string): Promise<void> {
@@ -57,7 +89,7 @@ class App {
         .map(session => this.summary(session)));
     } catch {
       this.dialog().nativeElement.close();
-      this.sessionError.set('Could not search your sessions.');
+      this.showError('Could not search your sessions. Please try again.');
     } finally {
       this.loading.set(false);
     }
@@ -70,13 +102,13 @@ class App {
   async select(session: Session | null): Promise<void> {
     if (this.streaming() || this.loading()) return;
     this.closeMobileMenu();
-    this.sessionError.set('');
+    this.dismissError();
     this.loading.set(true);
     try {
       const details = session ? await api.getSession(session.id) : null;
       if (session && !details) {
-        this.sessions.update(sessions => sessions.filter(item => item.id !== session.id));
-        this.sessionError.set('Session unavailable. Start a new chat.');
+        this.showError('Could not open this chat. Your history is unchanged.');
+        return;
       }
       const selected = details ? this.summary(details) : null;
       if (selected) {
@@ -88,7 +120,7 @@ class App {
       this.autoScroll = true;
       this.scroll();
     } catch {
-      this.sessionError.set('Could not open this session.');
+      this.showError('Could not open this chat. Please try again.');
     } finally {
       this.loading.set(false);
     }
@@ -134,7 +166,7 @@ class App {
   async send(): Promise<void> {
     const question = this.draft().trim();
     if (!question || this.streaming() || this.loading()) return;
-    this.sessionError.set('');
+    this.dismissError();
     this.setDraft('');
     const turn = new Turn(question);
     this.turns.update(items => [...items, turn]);
@@ -150,16 +182,9 @@ class App {
             const session: Session = { id: event.sessionId, title: question, createdAt: Date.now() };
             this.sessions.update(sessions => [session, ...sessions]);
             this.active.set(session);
-            api.rememberSession(session.id);
+            api.rememberSessions([session.id]);
           }
           continue;
-        }
-        if (event.type === 'error' && event.code === 404) {
-          const sessionId = this.active()?.id;
-          if (sessionId) api.forgetSession(sessionId);
-          this.sessions.update(sessions => sessions.filter(session => session.id !== sessionId));
-          this.active.set(null);
-          this.turns.set([turn]);
         }
         turn.apply(event);
         this.turns.update(items => [...items]);
@@ -173,6 +198,7 @@ class App {
         turn.error = signal.aborted ? 'Response stopped.' : 'Connection lost. Please try again.';
         turn.finished = true;
       }
+      if (turn.error) this.showError(turn.error, question);
       this.streaming.set(false);
       this.scroll();
     }

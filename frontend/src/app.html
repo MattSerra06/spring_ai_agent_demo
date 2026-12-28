@@ -89,20 +89,12 @@
               </div>
             }
           }
-          @if (turn.error) {
-            <p class="error" role="alert">{{ turn.error }}
-              <button class="link" (click)="setDraft(turn.question)">Edit message</button>
-            </p>
-          }
         </article>
       }
     </div>
   </section>
 
   <div class="column input-area">
-    @if (sessionError()) {
-      <p class="error" role="alert">{{ sessionError() }}</p>
-    }
     @if (!turns().length) {
       <h1>How can I help?</h1>
     }
@@ -119,6 +111,18 @@
   </div>
 </main>
 
+@if (snackbar(); as notice) {
+  <div class="snackbar">
+    <span role="alert">{{ notice.message }}</span>
+    @if (notice.question; as question) {
+      <button (click)="setDraft(question); dismissError()">Edit message</button>
+    }
+    <button class="square" aria-label="Dismiss notification" (click)="dismissError()">
+      <app-icon name="close"/>
+    </button>
+  </div>
+}
+
 <dialog #dialog aria-labelledby="search-title" (close)="resetSearch()">
   <div class="dialog-header">
     <h2 id="search-title">Search chats</h2>
@@ -129,6 +133,10 @@
     <input #query id="query" autofocus autocomplete="off" placeholder="Public transport in Lyon" (input)="resetSearch()">
     <button class="send" aria-label="Search"><app-icon name="search"/></button>
   </form>
+  <input hidden #backup type="file" accept=".json" (change)="restoreSessions(backup)">
+  <button class="restore" [disabled]="loading() || streaming()" (click)="backup.click()">
+    <app-icon name="history"/> Restore chat IDs
+  </button>
   <div aria-live="polite">
     @if (results(); as matches) {
       @for (item of matches; track item.id) {

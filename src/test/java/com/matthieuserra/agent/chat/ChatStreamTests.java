@@ -135,7 +135,10 @@ class ChatStreamTests {
         URI sessionUri = URI.create(chatUri + "/" + sessionId);
         HttpURLConnection session = open(sessionUri);
         assertThat(session.getHeaderField("Cache-Control")).isEqualTo("no-store");
-        assertThat(readBody(session)).containsSubsequence(sessionId, "user", "Hi", "assistant", "Hello world");
+        String history = readBody(session);
+        assertThat(history).containsSubsequence(sessionId, "user", "Hi", "assistant", "Hello world");
+        URI previousSessionUri = chatUri.resolve("/api/sessions/" + sessionId);
+        assertThat(readBody(open(previousSessionUri))).isEqualTo(history);
 
         HttpURLConnection followUp = resume(chatUri, sessionId);
         assertThat(readBody(followUp)).contains("\"sessionId\":\"" + sessionId + "\"", "\"type\":\"done\"");

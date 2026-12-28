@@ -7,12 +7,8 @@ function savedIds(): string[] {
   return JSON.parse(localStorage.getItem(sessionsKey) ?? '[]');
 }
 
-export function rememberSession(sessionId: string): void {
-  localStorage.setItem(sessionsKey, JSON.stringify([sessionId, ...savedIds()]));
-}
-
-export function forgetSession(sessionId: string): void {
-  localStorage.setItem(sessionsKey, JSON.stringify(savedIds().filter(id => id !== sessionId)));
+export function rememberSessions(ids: string[]): void {
+  localStorage.setItem(sessionsKey, JSON.stringify([...new Set([...ids, ...savedIds()])]));
 }
 
 export function listSessions(): Session[] {
@@ -22,10 +18,7 @@ export function listSessions(): Session[] {
 
 export async function getSession(sessionId: string): Promise<SessionDetails | null> {
   const response = await fetch(`${chatUrl}/${encodeURIComponent(sessionId)}`);
-  if (response.status === 404) {
-    forgetSession(sessionId);
-    return null;
-  }
+  if (response.status === 404) return null;
   if (!response.ok) throw new Error(response.statusText);
   return response.json();
 }
@@ -38,7 +31,7 @@ export async function* chat(sessionId: string | undefined, message: string, sign
     signal
   });
   if (response.status === 404) {
-    yield { type: 'error', code: 404, text: 'Session unavailable. Start a new chat.' };
+    yield { type: 'error', code: 404, text: 'Could not resume this chat. Try again or start a new one.' };
     return;
   }
   if (!response.ok || !response.body) throw new Error(response.statusText);

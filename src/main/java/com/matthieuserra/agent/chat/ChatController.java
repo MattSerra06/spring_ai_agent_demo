@@ -15,7 +15,7 @@ import java.util.concurrent.Flow;
 import static org.springframework.http.MediaType.TEXT_EVENT_STREAM_VALUE;
 
 @RestController
-@RequestMapping("${api.prefix}/chat")
+@RequestMapping("${api.prefix}")
 public class ChatController {
 
     private final ChatService chatService;
@@ -24,12 +24,13 @@ public class ChatController {
         this.chatService = chatService;
     }
 
-    @GetMapping("/{sessionId}")
+    // Keep the previous URL working for tabs opened before the route changed.
+    @GetMapping({"/chat/{sessionId}", "/sessions/{sessionId}"})
     public ResponseEntity<SessionDetails> getSession(@PathVariable String sessionId) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(chatService.getSession(sessionId));
     }
 
-    @PostMapping(produces = TEXT_EVENT_STREAM_VALUE)
+    @PostMapping(value = "/chat", produces = TEXT_EVENT_STREAM_VALUE)
     public Flow.Publisher<ChatEvent> chat(@RequestBody ChatRequest request) {
         return FlowSourceAdapter.toPublisher(chatService.chat(request));
     }

@@ -30,8 +30,28 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 app-icon, app-icon svg { display: block; width: 19px; height: 19px; flex: none; }
 app-root { height: 100dvh; display: flex; overflow: hidden; }
 .square { width: 36px; height: 36px; flex: none; color: var(--muted); }
-.link { text-decoration: underline; color: var(--accent); }
 .error { color: #a03e2a; }
+.snackbar {
+  position: fixed;
+  z-index: 3;
+  left: 20px;
+  bottom: max(20px, env(safe-area-inset-bottom));
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: min(460px, 100vw - 40px);
+  padding: 9px 10px 9px 18px;
+  border-radius: 14px;
+  background: var(--ink);
+  color: white;
+  box-shadow: 0 4px 18px #0002;
+  font-size: 14px;
+}
+.snackbar span { overflow-wrap: anywhere; }
+.snackbar button { color: inherit; flex: none; }
+.snackbar button:not(.square) { text-decoration: underline; padding: 6px; }
+.snackbar button:hover:enabled { background: #ffffff20; }
+.snackbar button:focus-visible { outline-color: white; }
 .scrim { display: none; }
 
 aside {
@@ -121,9 +141,11 @@ dialog { width: min(94vw, 585px); border-radius: 20px; border: 1px solid var(--l
 dialog::backdrop { background: #10221e59; }
 .dialog-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
 dialog label, dialog p { color: var(--muted); font-size: 14px; }
+.restore { padding: 8px; color: var(--muted); font-size: 14px; }
 form { align-items: center; padding: 8px 8px 8px 14px; border-radius: 16px; margin: 14px 0 8px; }
 
 @media (max-width: 760px) {
+  .snackbar { bottom: calc(100px + env(safe-area-inset-bottom)); gap: 6px; }
   .scrim { display: block; position: fixed; inset: 0; z-index: 1; border-radius: 0; background: #11221e44; }
   .scrim:hover:enabled { background: #11221e44; }
   aside { position: fixed; inset: 0 auto 0 0; z-index: 2; max-width: 90vw; }

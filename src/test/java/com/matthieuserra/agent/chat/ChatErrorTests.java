@@ -16,7 +16,7 @@ class ChatErrorTests {
     @Test
     @Timeout(5)
     void sendsOnlyOneTerminalError() throws Exception {
-        ChatService chatService = new ChatService((sessionId, message) -> {
+        ChatService chatService = new ChatServiceImpl((sessionId, message) -> {
             throw new RuntimeException(new TimeoutException("private details"));
         }, new ChatEventHandler());
 
@@ -26,7 +26,7 @@ class ChatErrorTests {
     @Test
     @Timeout(5)
     void failedRunHidesInternalDetailsAndSkipsDone() throws Exception {
-        ChatService chatService = new ChatService((sessionId, message) -> AgentRun.start(
+        ChatService chatService = new ChatServiceImpl((sessionId, message) -> AgentRun.start(
                 RunIdentification.forSession(sessionId), false, ExecutionPipeline.builder().build(),
                 (pipeline, streaming) -> {
                     throw new IllegalStateException("private details");

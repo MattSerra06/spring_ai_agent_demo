@@ -1,7 +1,6 @@
 package com.matthieuserra.agent;
 
 import org.springframework.ai.agent.Agent;
-import org.springframework.ai.agent.RunIdentification;
 import org.springframework.ai.agent.chatclient.ChatClientAgent;
 import org.springframework.ai.agent.session.SessionFeature;
 import org.springframework.ai.chat.client.ChatClient;
@@ -39,10 +38,5 @@ public class AgentConfiguration {
                 .name("assistant")
                 .enable(new SessionFeature(sessionService, compactionTrigger, compactionStrategy))
                 .build();
-    }
-
-    @Bean
-    public AgentService agentService(Agent<String, String> agent) {
-        return (sessionId, message) -> agent.run(message, RunIdentification.forSession(sessionId));
     }
 }

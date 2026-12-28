@@ -13,7 +13,7 @@ interface ToolCall {
 }
 
 export type ChatEvent =
-  | { type: 'session'; sessionId: string }
+  | { type: 'session'; sessionId: string; title: string | null }
   | { type: 'reasoning'; text: string | null; summary?: string | null }
   | ToolCall
   | { type: 'text'; text: string }
@@ -22,6 +22,7 @@ export type ChatEvent =
 
 export interface SessionDetails {
   id: string;
+  title: string | null;
   createdAt: number;
   messages: { role: 'user' | 'assistant'; text: string | null }[];
 }

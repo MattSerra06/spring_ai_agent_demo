@@ -65,7 +65,8 @@ class App {
   }
 
   private summary(session: SessionDetails): Session {
-    return { id: session.id, createdAt: session.createdAt, title: session.messages[0]?.text ?? 'New chat' };
+    const title = session.title ?? session.messages[0]?.text ?? 'New chat';
+    return { id: session.id, createdAt: session.createdAt, title };
   }
 
   async select(session: Session | null): Promise<void> {
@@ -148,7 +149,7 @@ class App {
         if (event.type === 'session') {
           if (!event.sessionId) throw new Error('Missing session ID');
           if (!this.active()) {
-            const session: Session = { id: event.sessionId, title: question, createdAt: Date.now() };
+            const session: Session = { id: event.sessionId, title: event.title ?? question, createdAt: Date.now() };
             this.sessions.update(sessions => [session, ...sessions]);
             this.active.set(session);
             api.rememberSessions([session.id]);

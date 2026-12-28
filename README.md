@@ -39,14 +39,16 @@ Set `MISTRAL_API_KEY` and `LINKUP_API_KEY` separately in the application environ
 
 The browser stores only Spring AI session IDs in local storage. Selecting a chat reloads its messages from PostgreSQL with `GET /api/chat/{sessionId}`. Use **Restore chat IDs** in the sidebar to import a JSON array of session IDs. There is no global session list.
 
+Spring AI stores the first line of the opening message (up to 80 characters) as `title` in the session metadata. The title appears in the first stream event and the session response.
+
 Treat the session ID as a secret. Anyone with the ID can read or continue that chat. Clearing local storage forgets IDs on this browser. Each session expires 30 days after creation. Expiry blocks access without deleting stored messages.
 
 ## Streaming
 
-Send `POST /api/chat` with `{"message":"Hello"}`. The server generates a session ID and Spring AI creates the session. Angular reads the SSE response directly with `fetch`.
+Send `POST /api/chat` with `{"message":"Hello"}`. Spring AI creates the session and generates its ID. Angular reads the SSE response directly with `fetch`.
 
 ```text
-data: {"type":"session","sessionId":"abc"}
+data: {"type":"session","sessionId":"abc","title":"Hello"}
 
 data: {"type":"tool_call","name":"search_datasets","status":"SUCCESS","input":"{\"query\":\"DVF\"}","output":"[]"}
 

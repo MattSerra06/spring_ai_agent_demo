@@ -75,6 +75,7 @@ class ChatStreamTests {
                 assertSessionUnavailable(chatUri, "unknown");
 
                 Session session = application.getBean(SessionService.class).findById(sessionId);
+                assertThat(session.metadata()).containsEntry("title", "Hi");
                 assertThat(session.expiresAt()).isCloseTo(session.createdAt().plus(30, ChronoUnit.DAYS),
                         within(1, ChronoUnit.SECONDS));
                 application.getBean(JdbcTemplate.class)
@@ -96,6 +97,7 @@ class ChatStreamTests {
         try (BufferedReader reader = new BufferedReader(
                 new InputStreamReader(connection.getInputStream(), StandardCharsets.UTF_8))) {
             String sessionEvent = readEvent(reader, "session");
+            assertThat(sessionEvent).contains("\"title\":\"Hi\"");
             String sessionId = json.readTree(sessionEvent).get("sessionId").asString();
             assertThat(sessionId).isNotBlank();
             String firstTool = verifyToolCall(json.readTree(readEvent(reader, "tool_call")));
@@ -217,6 +219,7 @@ class ChatStreamTests {
         HttpURLConnection session = open(sessionUri);
         assertThat(session.getHeaderField("Cache-Control")).isEqualTo("no-store");
         String history = readBody(session);
+        assertThat(history).contains("\"title\":\"Hi\"");
         assertThat(history).containsSubsequence(sessionId, "user", "Hi", "assistant", "Hello world");
         assertThat(history).doesNotContain("\"tool\"", "toolCall", "search_datasets", "linkup_search", "Search quota exceeded");
 

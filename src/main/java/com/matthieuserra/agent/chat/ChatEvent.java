@@ -7,7 +7,7 @@ import com.fasterxml.jackson.annotation.JsonTypeName;
 public sealed interface ChatEvent {
 
     @JsonTypeName("session")
-    record Session(String sessionId) implements ChatEvent {}
+    record Session(String sessionId, String title) implements ChatEvent {}
 
     @JsonTypeName("text")
     record Token(String text) implements ChatEvent {}

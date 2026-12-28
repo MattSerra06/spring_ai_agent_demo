@@ -1,5 +1,6 @@
 package com.matthieuserra.agent.chat;
 
+import io.spring.streamsource.Source;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.springframework.ai.agent.AgentRun;
@@ -15,33 +16,31 @@ class ChatErrorTests {
     @Test
     @Timeout(5)
     void sendsOnlyOneTerminalError() throws Exception {
-        var service = new ChatServiceImpl((id, request) -> {
+        ChatService chatService = new ChatService((sessionId, message) -> {
             throw new RuntimeException(new TimeoutException("private details"));
         }, new ChatEventHandler());
 
-        try (var source = service.chat("test", "Hello")) {
-            assertThat(source.receiveNext()).isTrue();
-            assertThat(source.next()).isEqualTo(new ChatEvent.Session("test"));
-            assertThat(source.receiveNext()).isTrue();
-            assertThat(source.next()).isEqualTo(new ChatEvent.Error(504, "Gateway Timeout"));
-            assertThat(source.receiveNext()).isFalse();
-        }
+        assertSingleTerminalError(chatService, new ChatEvent.Error(504, "Gateway Timeout"));
     }
 
     @Test
     @Timeout(5)
     void failedRunHidesInternalDetailsAndSkipsDone() throws Exception {
-        var service = new ChatServiceImpl((id, message) -> AgentRun.start(
-                RunIdentification.forSession(id), false, ExecutionPipeline.builder().build(),
+        ChatService chatService = new ChatService((sessionId, message) -> AgentRun.start(
+                RunIdentification.forSession(sessionId), false, ExecutionPipeline.builder().build(),
                 (pipeline, streaming) -> {
                     throw new IllegalStateException("private details");
                 }), new ChatEventHandler());
 
-        try (var source = service.chat("test", "Hello")) {
+        assertSingleTerminalError(chatService, new ChatEvent.Error(500, "Internal Server Error"));
+    }
+
+    private static void assertSingleTerminalError(ChatService chatService, ChatEvent.Error expectedError) throws Exception {
+        try (Source<ChatEvent> source = chatService.chat("test", "Hello")) {
             assertThat(source.receiveNext()).isTrue();
             assertThat(source.next()).isEqualTo(new ChatEvent.Session("test"));
             assertThat(source.receiveNext()).isTrue();
-            assertThat(source.next()).isEqualTo(new ChatEvent.Error(500, "Internal Server Error"));
+            assertThat(source.next()).isEqualTo(expectedError);
             assertThat(source.receiveNext()).isFalse();
         }
     }

@@ -2,7 +2,7 @@
   <button class="scrim" aria-label="Close menu" (click)="sidebar.set(false)"></button>
   <aside aria-label="Conversations">
     <div class="actions">
-      <button class="new" [disabled]="streaming()" (click)="select(null)">
+      <button class="new" [disabled]="streaming() || loading()" (click)="select(null)">
         <app-icon name="plus"/> New chat
       </button>
       <button class="square" title="Hide sidebar" aria-label="Hide sidebar" (click)="sidebar.set(false)">
@@ -16,9 +16,9 @@
     <nav>
       @for (item of sessions(); track item.id) {
         <button class="session" [attr.aria-current]="active()?.id === item.id ? 'page' : null"
-                [title]="item.title" [disabled]="streaming()" (click)="select(item)">
+                [title]="item.title" [disabled]="streaming() || loading()" (click)="select(item)">
           <span>{{ item.title }}</span>
-          <time>{{ date.format(item.updatedAt) }}</time>
+          <time>{{ date.format(item.createdAt) }}</time>
         </button>
       } @empty {
         <p>Your chats will appear here.</p>
@@ -41,7 +41,7 @@
     }
     @if (!sidebar()) {
       <button class="square" title="New chat" aria-label="New chat"
-              [disabled]="streaming()" (click)="select(null)"><app-icon name="plus"/></button>
+              [disabled]="streaming() || loading()" (click)="select(null)"><app-icon name="plus"/></button>
     }
   </header>
 
@@ -100,17 +100,20 @@
   </section>
 
   <div class="column input-area">
+    @if (sessionError()) {
+      <p class="error" role="alert">{{ sessionError() }}</p>
+    }
     @if (!turns().length) {
       <h1>How can I help?</h1>
     }
     <div class="composer">
-      <textarea #editor rows="1" aria-label="Your message" [placeholder]="active() ? 'Ask a follow-up…' : 'Ask a question…'"
+      <textarea #editor rows="1" aria-label="Your message" [readOnly]="loading()" [placeholder]="active() ? 'Ask a follow-up…' : 'Ask a question…'"
                 (input)="draft.set(editor.value); resize(editor)"
                 (keydown)="keydown($event)"></textarea>
       @if (streaming()) {
         <button class="send" title="Stop generating" aria-label="Stop generating" (click)="stop()"><app-icon name="stop"/></button>
       } @else {
-        <button class="send" title="Send" aria-label="Send" [disabled]="!draft().trim()" (click)="send()"><app-icon name="arrow"/></button>
+        <button class="send" title="Send" aria-label="Send" [disabled]="loading() || !draft().trim()" (click)="send()"><app-icon name="arrow"/></button>
       }
     </div>
   </div>
@@ -123,13 +126,14 @@
   </div>
   <label for="query">What are you looking for in your previous chats?</label>
   <form (submit)="$event.preventDefault(); search(query.value)">
-    <input #query id="query" autofocus autocomplete="off" placeholder="Public transport in Lyon" (input)="resetSearch()">
+    <input #query id="query" maxlength="200" autofocus autocomplete="off" placeholder="Public transport in Lyon" (input)="resetSearch()">
     <button class="send" aria-label="Search"><app-icon name="search"/></button>
   </form>
   <div aria-live="polite">
-    @if (results(); as matches) {      @for (item of matches; track item.id) {
-        <button class="session" [title]="item.title" [disabled]="streaming()" (click)="dialog.close(); select(item)">
-          <app-icon name="history"/><span>{{ item.title }}</span><time>{{ date.format(item.updatedAt) }}</time>
+    @if (results(); as matches) {
+      @for (item of matches; track item.id) {
+        <button class="session" [title]="item.title" [disabled]="streaming() || loading()" (click)="dialog.close(); select(item)">
+          <app-icon name="history"/><span>{{ item.title }}</span><time>{{ date.format(item.createdAt) }}</time>
         </button>
       } @empty {
         <p>No chats found.</p>

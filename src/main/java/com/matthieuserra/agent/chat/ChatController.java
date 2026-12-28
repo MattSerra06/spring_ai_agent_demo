@@ -1,34 +1,31 @@
 package com.matthieuserra.agent.chat;
 
-import io.spring.streamsource.Source;
-import org.springframework.ai.session.CreateSessionRequest;
-import org.springframework.ai.session.SessionService;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.MediaType;
+import io.spring.streamsource.flow.FlowSourceAdapter;
+import org.springframework.ai.session.Session;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.server.ResponseStatusException;
+
+import java.util.concurrent.Flow;
+
+import static org.springframework.http.MediaType.TEXT_EVENT_STREAM_VALUE;
 
 @RestController
+@RequestMapping("${api.prefix}/chat")
 public class ChatController {
 
     private final ChatService chatService;
-    private final SessionService sessionService;
+    private final ChatSessionService chatSessionService;
 
-    public ChatController(ChatService chatService, SessionService sessionService) {
+    public ChatController(ChatService chatService, ChatSessionService chatSessionService) {
         this.chatService = chatService;
-        this.sessionService = sessionService;
+        this.chatSessionService = chatSessionService;
     }
 
-    @PostMapping(value = "/api/chat", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
-    public Source<ChatEvent> chat(@RequestBody ChatRequest request) {
-        var id = request.sessionId();
-        if (id == null) {
-            id = sessionService.create(CreateSessionRequest.builder().build()).id();
-        } else if (id.isBlank() || sessionService.findById(id) == null) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
-        }
-        return chatService.chat(id, request.message());
+    @PostMapping(produces = TEXT_EVENT_STREAM_VALUE)
+    public Flow.Publisher<ChatEvent> chat(@RequestBody ChatRequest request) {
+        Session session = chatSessionService.startOrResume(request);
+        return FlowSourceAdapter.toPublisher(chatService.chat(session.id(), request.message()));
     }
 }

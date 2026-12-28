@@ -1,7 +1,7 @@
 import { Component, ElementRef, signal, viewChild } from '@angular/core';
 import { bootstrapApplication } from '@angular/platform-browser';
 import * as api from './api';
-import { Session, Turn } from './chat';
+import { Session, SessionDetails, sessionTurns, Turn } from './chat';
 import { Icon } from './icon';
 import { Markdown } from './markdown';
 
@@ -17,6 +17,7 @@ class App {
   private readonly editor = viewChild.required<ElementRef<HTMLTextAreaElement>>('editor');
   private readonly thread = viewChild.required<ElementRef<HTMLElement>>('thread');
   private currentRequest?: AbortController;
+  private searchVersion = 0;
   private autoScroll = true;
   private scrollFrame = 0;
 
@@ -26,8 +27,25 @@ class App {
   readonly active = signal<Session | null>(null);
   readonly turns = signal<Turn[]>([]);
   readonly streaming = signal(false);
+  readonly loading = signal(false);
+  readonly sessionError = signal('');
   readonly draft = signal('');
   readonly date = new Intl.DateTimeFormat('en-US', { day: 'numeric', month: 'short' });
+
+  ngOnInit(): Promise<void> {
+    return this.loadSessions();
+  }
+
+  private async loadSessions(): Promise<void> {
+    this.loading.set(true);
+    try {
+      this.sessions.set(await api.listSessions());
+    } catch {
+      this.sessionError.set('Could not load your sessions. Please reload the page.');
+    } finally {
+      this.loading.set(false);
+    }
+  }
 
   closeMobileMenu() {
     if (this.mobile.matches) this.sidebar.set(false);
@@ -38,23 +56,54 @@ class App {
     this.dialog().nativeElement.showModal();
   }
 
-  resetSearch() {
+  resetSearch(): void {
+    this.searchVersion++;
     this.results.set(null);
   }
 
-  search(query: string) {
-    if (query.trim()) this.results.set(api.sessions(query.trim()));
+  async search(query: string): Promise<void> {
+    if (!query.trim()) return;
+    const requestVersion = ++this.searchVersion;
+    try {
+      const matches: Session[] = await api.listSessions(query.trim());
+      if (requestVersion === this.searchVersion) this.results.set(matches);
+    } catch {
+      if (requestVersion !== this.searchVersion) return;
+      this.dialog().nativeElement.close();
+      this.sessionError.set('Could not search your sessions. Please try again.');
+    }
   }
 
-  select(session: Session | null) {
+  async select(session: Session | null): Promise<void> {
+    if (this.streaming() || this.loading()) return;
     this.closeMobileMenu();
-    if (this.streaming()) return;
-    this.active.set(session);
-    const history = session ? api.history(session.id) : [];
-    this.turns.set(history.map(item => new Turn(item.question, item.events)));
-    this.setDraft('');
-    this.autoScroll = true;
-    this.scroll();
+    this.sessionError.set('');
+    this.loading.set(true);
+    try {
+      const details: SessionDetails | null = session ? await api.getSession(session.id) : null;
+      if (session && !details) {
+        await this.resetSessions();
+        return;
+      }
+      this.active.set(session);
+      this.turns.set(details ? sessionTurns(details) : []);
+      this.setDraft('');
+      this.autoScroll = true;
+      this.scroll();
+    } catch {
+      this.sessionError.set('Could not open this session. Please reload the page.');
+    } finally {
+      this.loading.set(false);
+    }
+  }
+
+  private resetSessions(): Promise<void> {
+    this.resetSearch();
+    this.active.set(null);
+    this.sessions.set([]);
+    this.turns.set([]);
+    this.sessionError.set('Session unavailable. Start a new chat.');
+    return this.loadSessions();
   }
 
   setDraft(value: string) {
@@ -94,9 +143,10 @@ class App {
     this.currentRequest?.abort();
   }
 
-  async send() {
+  async send(): Promise<void> {
     const question = this.draft().trim();
-    if (!question || this.streaming()) return;
+    if (!question || this.streaming() || this.loading()) return;
+    this.sessionError.set('');
     this.setDraft('');
     const turn = new Turn(question);
     this.turns.update(items => [...items, turn]);
@@ -107,10 +157,18 @@ class App {
     try {
       for await (const event of api.chat(this.active()?.id, question, signal)) {
         if (event.type === 'session') {
-          const sessions = api.sessions();
-          this.sessions.set(sessions);
-          this.active.set(sessions.find(item => item.id === event.sessionId) ?? null);
+          if (this.active()) continue;
+          if (!event.sessionId) throw new Error('Missing session ID');
+          const title = Array.from(question).slice(0, 100).join('');
+          const session: Session = { id: event.sessionId, title, createdAt: Date.now() };
+          this.sessions.update(sessions => [session, ...sessions]);
+          this.active.set(session);
           continue;
+        }
+        if (event.type === 'error' && event.code === 404) {
+          await this.resetSessions();
+          this.setDraft(question);
+          return;
         }
         turn.apply(event);
         this.turns.update(items => [...items]);

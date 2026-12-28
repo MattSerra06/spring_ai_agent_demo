@@ -1,7 +1,7 @@
 export interface Session {
   id: string;
   title: string;
-  updatedAt: number;
+  createdAt: number;
 }
 
 export interface ChatEvent {
@@ -15,9 +15,21 @@ export interface ChatEvent {
   intent?: string;
 }
 
-export interface HistoryItem {
-  question: string;
-  events: ChatEvent[];
+export interface SessionDetails {
+  id: string;
+  messages: { role: 'user' | 'assistant'; text: string }[];
+}
+
+export function sessionTurns(session: SessionDetails): Turn[] {
+  const turns: Turn[] = [];
+  for (const message of session.messages) {
+    if (message.role === 'user') {
+      turns.push(new Turn(message.text, []));
+    } else {
+      turns.at(-1)?.apply({ type: 'text', text: message.text });
+    }
+  }
+  return turns;
 }
 
 type Step =

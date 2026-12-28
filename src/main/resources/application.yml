@@ -1,6 +1,9 @@
 server:
   address: 127.0.0.1
 
+api:
+  prefix: /api
+
 chat:
   compaction:
     token-threshold: 100000

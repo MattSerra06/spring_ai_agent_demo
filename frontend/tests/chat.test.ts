@@ -1,6 +1,24 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readEvents, Turn, type ChatEvent } from '../src/chat.ts';
+import { readEvents, sessionTurns, Turn, type ChatEvent } from '../src/chat.ts';
+
+test('restores a session as completed turns in message order', () => {
+  const turns = sessionTurns({
+    id: 'test',
+    messages: [
+      { role: 'user', text: 'First question' },
+      { role: 'assistant', text: 'First reply' },
+      { role: 'user', text: 'Second question' },
+      { role: 'assistant', text: 'Second reply' }
+    ]
+  });
+  assert.deepEqual(turns.map(turn => turn.question), ['First question', 'Second question']);
+  assert.deepEqual(turns.map(turn => turn.blocks), [
+    [{ kind: 'text', text: 'First reply' }],
+    [{ kind: 'text', text: 'Second reply' }]
+  ]);
+  assert.ok(turns.every(turn => turn.finished));
+});
 
 test('reads UTF-8 and SSE framing across byte boundaries, ignoring keepalives', async () => {
   const body = new ReadableStream<Uint8Array>({

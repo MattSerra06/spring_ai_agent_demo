@@ -22,12 +22,22 @@ Use one Java Maven application at the repository root, tracking `article/01-conv
 ```dotenv
 CC_JAVA_VERSION=25
 CC_NODE_VERSION=24
-CC_PRE_BUILD_HOOK=cd frontend && npm ci && npm run build
+CC_PRE_BUILD_HOOK=cd frontend && npx --yes npm@10.8.2 ci && npm run build
 CC_JAR_PATH=target/spring-ai-agent-0.0.1-SNAPSHOT.jar
 SPRING_PROFILES_ACTIVE=clever
 ```
 
-Set `MISTRAL_API_KEY` separately in the application environment. Keep the demo access-restricted. The chat endpoint has no authentication, per-user session checks or usage limits.
+Set `MISTRAL_API_KEY` separately in the application environment. Restrict access to the demo to control model costs. Anyone who can reach the app can start a new chat.
+
+## Anonymous sessions
+
+The first message sets a secure, HTTP-only cookie for 30 days. Spring AI indexes the anonymous user ID under `SessionAttributes.PRINCIPAL_NAME`. All sessions for that browser share the original expiry. Opening another chat does not extend it.
+
+- `GET /api/sessions` lists the current user's sessions, newest first. Add `?query=hello` to search previous questions.
+- `GET /api/sessions/{sessionId}` loads the selected session's user and assistant messages.
+- `POST /api/chat` starts or resumes a session and streams the reply.
+
+The browser sends the cookie automatically. API clients must keep it between requests. Clearing it or reaching expiry starts a fresh history on the next message. Expired sessions are hidden and are not deleted by the application.
 
 ## Streaming
 
@@ -41,6 +51,4 @@ data: {"type":"text","text":"Hi"}
 data: {"type":"done"}
 ```
 
-For the next message, send `{"message":"Continue","sessionId":"abc"}` to the same endpoint using the returned ID. Each stream starts with the session ID. An unknown ID returns HTTP 404. A model failure can end the stream with an `error` event instead of `done`.
-
-The server stores conversation history in PostgreSQL. Reuse the same session ID after restarting the application to continue a conversation. The browser still lists, searches and reopens conversations from the current tab until reload.
+For the next message, send `{"message":"Continue","sessionId":"abc"}` with the same cookie. An unknown, expired or unowned session returns HTTP 404. A model failure can end the stream with an `error` event instead of `done`.

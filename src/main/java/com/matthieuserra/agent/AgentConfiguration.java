@@ -1,6 +1,7 @@
 package com.matthieuserra.agent;
 
 import org.springframework.ai.agent.Agent;
+import org.springframework.ai.agent.RunIdentification;
 import org.springframework.ai.agent.chatclient.ChatClientAgent;
 import org.springframework.ai.agent.session.SessionFeature;
 import org.springframework.ai.chat.client.ChatClient;
@@ -25,17 +26,23 @@ public class AgentConfiguration {
     @Bean
     public Agent<String, String> agent(ChatClient chatClient, SessionService sessionService, ChatModel chatModel,
             @Value("${chat.compaction.token-threshold}") int tokenThreshold) {
+        TokenCountTrigger compactionTrigger = TokenCountTrigger.builder()
+                .tokenCountEstimator(new JTokkitTokenCountEstimator())
+                .threshold(tokenThreshold)
+                .build();
+        WindowCompactionStrategy compactionStrategy = WindowCompactionStrategy.builder()
+                .lastTurns(3)
+                .summarizer(ChatModelSummarizer.builder(chatModel).build())
+                .build();
+
         return ChatClientAgent.builder(chatClient)
                 .name("assistant")
-                .enable(new SessionFeature(sessionService,
-                        TokenCountTrigger.builder()
-                                .tokenCountEstimator(new JTokkitTokenCountEstimator())
-                                .threshold(tokenThreshold)
-                                .build(),
-                        WindowCompactionStrategy.builder()
-                                .lastTurns(3)
-                                .summarizer(ChatModelSummarizer.builder(chatModel).build())
-                                .build()))
+                .enable(new SessionFeature(sessionService, compactionTrigger, compactionStrategy))
                 .build();
+    }
+
+    @Bean
+    public AgentService agentService(Agent<String, String> agent) {
+        return (sessionId, message) -> agent.run(message, RunIdentification.forSession(sessionId));
     }
 }

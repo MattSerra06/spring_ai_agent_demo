@@ -21,9 +21,9 @@ public class ChatEventHandler {
 
     void handle(AgentEvent event, Sink<ChatEvent> sink) throws IOException, InterruptedException {
         switch (event) {
-            case ModelEvent.ModelFrameEvent(_, ChatModelFrame.TextDelta(var text)) ->
+            case ModelEvent.ModelFrameEvent(_, ChatModelFrame.TextDelta(String text)) ->
                     sink.send(new ChatEvent.Token(text));
-            case ModelEvent.ModelFrameEvent(_, ChatModelFrame.ReasoningDelta(var text, String summary)) ->
+            case ModelEvent.ModelFrameEvent(_, ChatModelFrame.ReasoningDelta(String text, String summary)) ->
                     sink.send(new ChatEvent.Reasoning(text, summary));
             case RunEvent.RunFailedEvent failure -> throw failure.error();
             default -> {}
@@ -31,28 +31,27 @@ public class ChatEventHandler {
     }
 
     void handleError(Throwable error, Sink<ChatEvent> sink) throws IOException, InterruptedException {
-        sink.send(mapError(error));
+        HttpStatus status = errorStatus(error);
+        sink.send(new ChatEvent.Error(status.value(), status.getReasonPhrase()));
     }
 
-    private ChatEvent.Error mapError(Throwable error) {
-        var status = HttpStatus.INTERNAL_SERVER_ERROR;
-        for (var cause = error; cause != null; cause = cause.getCause()) {
+    private HttpStatus errorStatus(Throwable error) {
+        HttpStatus fallback = HttpStatus.INTERNAL_SERVER_ERROR;
+        for (Throwable cause = error; cause != null; cause = cause.getCause()) {
             if (cause instanceof TimeoutException || cause instanceof SocketTimeoutException
                     || cause instanceof HttpTimeoutException) {
-                status = HttpStatus.GATEWAY_TIMEOUT;
-                break;
+                return HttpStatus.GATEWAY_TIMEOUT;
             }
             if (cause instanceof RestClientResponseException response) {
-                var upstream = HttpStatus.resolve(response.getStatusCode().value());
-                status = switch (upstream) {
-                    case TOO_MANY_REQUESTS, SERVICE_UNAVAILABLE, GATEWAY_TIMEOUT -> upstream;
+                HttpStatus upstreamStatus = HttpStatus.resolve(response.getStatusCode().value());
+                return switch (upstreamStatus) {
+                    case TOO_MANY_REQUESTS, SERVICE_UNAVAILABLE, GATEWAY_TIMEOUT -> upstreamStatus;
                     case null, default -> HttpStatus.BAD_GATEWAY;
                 };
-                break;
             }
-            if (cause instanceof TransientAiException) status = HttpStatus.SERVICE_UNAVAILABLE;
-            if (cause instanceof NonTransientAiException) status = HttpStatus.BAD_GATEWAY;
+            if (cause instanceof TransientAiException) fallback = HttpStatus.SERVICE_UNAVAILABLE;
+            if (cause instanceof NonTransientAiException) fallback = HttpStatus.BAD_GATEWAY;
         }
-        return new ChatEvent.Error(status.value(), status.getReasonPhrase());
+        return fallback;
     }
 }

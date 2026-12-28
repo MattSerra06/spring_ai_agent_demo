@@ -12,13 +12,19 @@
     <h2>History</h2>
     <nav>
       @for (item of sessions(); track item.id) {
-        <button class="session" [attr.aria-current]="active()?.id === item.id ? 'page' : null"
-                [title]="item.title" [disabled]="streaming() || loading()" (click)="select(item)">
-          <span>{{ item.title }}</span>
-          @if (item.createdAt) { <time>{{ date.format(item.createdAt) }}</time> }
-        </button>
+        <div class="session-row">
+          <button class="session" [attr.aria-current]="active()?.id === item.id ? 'page' : null"
+                  [title]="item.title" [disabled]="streaming() || loading()" (click)="select(item)">
+            <span>{{ item.title }}</span>
+            @if (item.createdAt) { <time>{{ date.format(item.createdAt) }}</time> }
+          </button>
+          <button class="square remove" title="Delete chat" [attr.aria-label]="'Delete chat: ' + item.title"
+                  [disabled]="streaming() || loading()" (click)="pendingDeletion.set(item); deleteDialog.showModal()">
+            <app-icon name="trash"/>
+          </button>
+        </div>
       } @empty {
-        <p>Your chats will appear here.</p>
+        <p>{{ loading() ? 'Loading chats…' : 'Your chats will appear here.' }}</p>
       }
     </nav>
     <input hidden #backup type="file" accept=".json" (change)="restoreSessions(backup)">
@@ -27,6 +33,17 @@
     </button>
   </aside>
 }
+
+<dialog #deleteDialog aria-labelledby="delete-title" aria-describedby="delete-message" (close)="pendingDeletion.set(null)">
+  <h2 id="delete-title">Delete chat?</h2>
+  <p id="delete-message">This will permanently delete <strong>{{ pendingDeletion()?.title }}</strong> and all its messages from this browser and the server. This can’t be undone.</p>
+  <div class="dialog-actions">
+    <button autofocus (click)="deleteDialog.close()">Cancel</button>
+    @if (pendingDeletion(); as session) {
+      <button class="confirm-delete" (click)="deleteDialog.close(); deleteSession(session)">Delete chat</button>
+    }
+  </div>
+</dialog>
 
 <main [class.empty]="!turns().length" [inert]="mobile.matches && sidebar()">
   <header>

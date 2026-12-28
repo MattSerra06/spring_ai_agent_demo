@@ -31,11 +31,11 @@ Set `MISTRAL_API_KEY` separately in the application environment. Restrict access
 
 ## Sessions
 
-The browser stores only Spring AI session IDs in local storage. Selecting a chat reloads its messages from PostgreSQL with `GET /api/chat/{sessionId}`. Use **Restore chat IDs** in the sidebar to import a JSON array of session IDs. There is no global session list.
+The browser stores only Spring AI session IDs in local storage. On startup it sends these IDs to `POST /api/chat/summaries` to load titles and dates for available chats. Selecting a chat loads its messages from PostgreSQL with `GET /api/chat/{sessionId}`. Use **Restore chat IDs** in the sidebar to import a JSON array of session IDs.
 
 Spring AI stores the first line of the opening message (up to 80 characters) as `title` in the session metadata. The title appears in the first stream event and the session response.
 
-Treat the session ID as a secret. Anyone with the ID can read or continue that chat. Clearing local storage forgets IDs on this browser. Each session expires 30 days after creation. Expiry blocks access without deleting stored messages.
+Treat the session ID as a secret. Anyone with the ID can read, continue or delete that chat. Confirming deletion sends `DELETE /api/chat/{sessionId}` to remove the session and its messages from the server. Clearing local storage only forgets IDs on this browser. Each session expires 30 days after creation. Expiry blocks access without deleting stored messages.
 
 ## Streaming
 

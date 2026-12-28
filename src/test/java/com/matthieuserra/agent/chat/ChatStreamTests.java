@@ -4,6 +4,8 @@ import com.matthieuserra.agent.AgentApplication;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.springframework.ai.chat.messages.UserMessage;
+import org.springframework.ai.session.CreateSessionRequest;
 import org.springframework.ai.session.Session;
 import org.springframework.ai.session.SessionService;
 import org.springframework.boot.SpringApplication;
@@ -60,13 +62,16 @@ class ChatStreamTests {
                 verifySessionRestored(chatUri, sessionId);
                 assertSessionUnavailable(chatUri, "unknown");
 
-                Session session = application.getBean(SessionService.class).findById(sessionId);
+                SessionService sessions = application.getBean(SessionService.class);
+                verifyHistory(chatUri, sessions, sessionId);
+                Session session = sessions.findById(sessionId);
                 assertThat(session.metadata()).containsEntry("title", "Hi");
                 assertThat(session.expiresAt()).isCloseTo(session.createdAt().plus(30, ChronoUnit.DAYS),
                         within(1, ChronoUnit.SECONDS));
                 application.getBean(JdbcTemplate.class)
                         .update("UPDATE AI_SESSION SET expires_at = TIMESTAMP '2000-01-01 00:00:00'");
                 assertSessionUnavailable(chatUri, sessionId);
+                assertThat(summaries(chatUri, sessionId)).isEqualTo("[]");
             }
         } finally {
             firstEventReceived.countDown();
@@ -147,6 +152,26 @@ class ChatStreamTests {
         assertThat(readBody(open(sessionUri))).containsSubsequence("Hi", "Hello world", "Again", "Hello world");
     }
 
+    private static void verifyHistory(URI chatUri, SessionService sessions, String sessionId) throws IOException {
+        String oldId = sessions.create(CreateSessionRequest.builder().build()).id();
+        sessions.appendMessage(oldId, new UserMessage("Older chat\nSecond line"));
+        assertThat(summaries(chatUri, sessionId)).contains(sessionId, "\"title\":\"Hi\"")
+                .doesNotContain(oldId, "messages", "Hello world");
+        assertThat(summaries(chatUri, oldId, "unknown", sessionId))
+                .containsSubsequence(oldId, "Older chat", sessionId).doesNotContain("unknown", "Second line");
+
+        HttpURLConnection delete = open(URI.create(chatUri + "/" + oldId));
+        delete.setRequestMethod("DELETE");
+        assertThat(delete.getResponseCode()).isEqualTo(204);
+        assertSessionUnavailable(chatUri, oldId);
+        assertThat(summaries(chatUri, oldId, sessionId)).contains(sessionId).doesNotContain(oldId);
+    }
+
+    private static String summaries(URI chatUri, String... ids) throws IOException {
+        String body = new ObjectMapper().writeValueAsString(ids);
+        return readBody(post(URI.create(chatUri + "/summaries"), body));
+    }
+
     private static void assertSessionUnavailable(URI chatUri, String sessionId) throws IOException {
         URI sessionUri = URI.create(chatUri + "/" + sessionId);
         assertThat(open(sessionUri).getResponseCode()).isEqualTo(404);
@@ -175,7 +200,7 @@ class ChatStreamTests {
         HttpURLConnection connection = open(endpoint);
         connection.setDoOutput(true);
         connection.setRequestProperty("Content-Type", "application/json");
-        connection.setRequestProperty("Accept", "text/event-stream");
+        connection.setRequestProperty("Accept", "text/event-stream, application/json");
         try (OutputStream body = connection.getOutputStream()) {
             body.write(json.getBytes(StandardCharsets.UTF_8));
         }

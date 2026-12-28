@@ -17,12 +17,11 @@ class App {
   private readonly editor = viewChild.required<ElementRef<HTMLTextAreaElement>>('editor');
   private readonly thread = viewChild.required<ElementRef<HTMLElement>>('thread');
   private currentRequest?: AbortController;
-  private searchVersion = 0;
   private autoScroll = true;
   private scrollFrame = 0;
 
   readonly sidebar = signal(!this.mobile.matches);
-  readonly sessions = signal<Session[]>([]);
+  readonly sessions = signal<Session[]>(api.listSessions());
   readonly results = signal<Session[] | null>(null);
   readonly active = signal<Session | null>(null);
   readonly turns = signal<Turn[]>([]);
@@ -31,21 +30,6 @@ class App {
   readonly sessionError = signal('');
   readonly draft = signal('');
   readonly date = new Intl.DateTimeFormat('en-US', { day: 'numeric', month: 'short' });
-
-  ngOnInit(): Promise<void> {
-    return this.loadSessions();
-  }
-
-  private async loadSessions(): Promise<void> {
-    this.loading.set(true);
-    try {
-      this.sessions.set(await api.listSessions());
-    } catch {
-      this.sessionError.set('Could not load your sessions. Please reload the page.');
-    } finally {
-      this.loading.set(false);
-    }
-  }
 
   closeMobileMenu() {
     if (this.mobile.matches) this.sidebar.set(false);
@@ -57,21 +41,30 @@ class App {
   }
 
   resetSearch(): void {
-    this.searchVersion++;
     this.results.set(null);
   }
 
   async search(query: string): Promise<void> {
-    if (!query.trim()) return;
-    const requestVersion = ++this.searchVersion;
+    const keyword = query.trim().toLowerCase();
+    if (!keyword || this.loading()) return;
+    this.loading.set(true);
     try {
-      const matches: Session[] = await api.listSessions(query.trim());
-      if (requestVersion === this.searchVersion) this.results.set(matches);
+      const sessions = await Promise.all(this.sessions().map(session => api.getSession(session.id)));
+      this.results.set(sessions
+        .filter((session): session is SessionDetails => session !== null)
+        .filter(session => session.messages.some(message =>
+          message.role === 'user' && message.text.toLowerCase().includes(keyword)))
+        .map(session => this.summary(session)));
     } catch {
-      if (requestVersion !== this.searchVersion) return;
       this.dialog().nativeElement.close();
-      this.sessionError.set('Could not search your sessions. Please try again.');
+      this.sessionError.set('Could not search your sessions.');
+    } finally {
+      this.loading.set(false);
     }
+  }
+
+  private summary(session: SessionDetails): Session {
+    return { id: session.id, createdAt: session.createdAt, title: session.messages[0]?.text ?? 'New chat' };
   }
 
   async select(session: Session | null): Promise<void> {
@@ -80,30 +73,25 @@ class App {
     this.sessionError.set('');
     this.loading.set(true);
     try {
-      const details: SessionDetails | null = session ? await api.getSession(session.id) : null;
+      const details = session ? await api.getSession(session.id) : null;
       if (session && !details) {
-        await this.resetSessions();
-        return;
+        this.sessions.update(sessions => sessions.filter(item => item.id !== session.id));
+        this.sessionError.set('Session unavailable. Start a new chat.');
       }
-      this.active.set(session);
+      const selected = details ? this.summary(details) : null;
+      if (selected) {
+        this.sessions.update(sessions => sessions.map(item => item.id === selected.id ? selected : item));
+      }
+      this.active.set(selected);
       this.turns.set(details ? sessionTurns(details) : []);
       this.setDraft('');
       this.autoScroll = true;
       this.scroll();
     } catch {
-      this.sessionError.set('Could not open this session. Please reload the page.');
+      this.sessionError.set('Could not open this session.');
     } finally {
       this.loading.set(false);
     }
-  }
-
-  private resetSessions(): Promise<void> {
-    this.resetSearch();
-    this.active.set(null);
-    this.sessions.set([]);
-    this.turns.set([]);
-    this.sessionError.set('Session unavailable. Start a new chat.');
-    return this.loadSessions();
   }
 
   setDraft(value: string) {
@@ -157,18 +145,21 @@ class App {
     try {
       for await (const event of api.chat(this.active()?.id, question, signal)) {
         if (event.type === 'session') {
-          if (this.active()) continue;
           if (!event.sessionId) throw new Error('Missing session ID');
-          const title = Array.from(question).slice(0, 100).join('');
-          const session: Session = { id: event.sessionId, title, createdAt: Date.now() };
-          this.sessions.update(sessions => [session, ...sessions]);
-          this.active.set(session);
+          if (!this.active()) {
+            const session: Session = { id: event.sessionId, title: question, createdAt: Date.now() };
+            this.sessions.update(sessions => [session, ...sessions]);
+            this.active.set(session);
+            api.rememberSession(session.id);
+          }
           continue;
         }
         if (event.type === 'error' && event.code === 404) {
-          await this.resetSessions();
-          this.setDraft(question);
-          return;
+          const sessionId = this.active()?.id;
+          if (sessionId) api.forgetSession(sessionId);
+          this.sessions.update(sessions => sessions.filter(session => session.id !== sessionId));
+          this.active.set(null);
+          this.turns.set([turn]);
         }
         turn.apply(event);
         this.turns.update(items => [...items]);

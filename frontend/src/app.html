@@ -18,7 +18,7 @@
         <button class="session" [attr.aria-current]="active()?.id === item.id ? 'page' : null"
                 [title]="item.title" [disabled]="streaming() || loading()" (click)="select(item)">
           <span>{{ item.title }}</span>
-          <time>{{ date.format(item.createdAt) }}</time>
+          @if (item.createdAt) { <time>{{ date.format(item.createdAt) }}</time> }
         </button>
       } @empty {
         <p>Your chats will appear here.</p>
@@ -126,14 +126,14 @@
   </div>
   <label for="query">What are you looking for in your previous chats?</label>
   <form (submit)="$event.preventDefault(); search(query.value)">
-    <input #query id="query" maxlength="200" autofocus autocomplete="off" placeholder="Public transport in Lyon" (input)="resetSearch()">
+    <input #query id="query" autofocus autocomplete="off" placeholder="Public transport in Lyon" (input)="resetSearch()">
     <button class="send" aria-label="Search"><app-icon name="search"/></button>
   </form>
   <div aria-live="polite">
     @if (results(); as matches) {
       @for (item of matches; track item.id) {
         <button class="session" [title]="item.title" [disabled]="streaming() || loading()" (click)="dialog.close(); select(item)">
-          <app-icon name="history"/><span>{{ item.title }}</span><time>{{ date.format(item.createdAt) }}</time>
+          <app-icon name="history"/><span>{{ item.title }}</span>@if (item.createdAt) { <time>{{ date.format(item.createdAt) }}</time> }
         </button>
       } @empty {
         <p>No chats found.</p>

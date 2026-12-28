@@ -29,15 +29,11 @@ SPRING_PROFILES_ACTIVE=clever
 
 Set `MISTRAL_API_KEY` separately in the application environment. Restrict access to the demo to control model costs. Anyone who can reach the app can start a new chat.
 
-## Anonymous sessions
+## Sessions
 
-The first message sets a secure, HTTP-only cookie for 30 days. Spring AI indexes the anonymous user ID under `SessionAttributes.PRINCIPAL_NAME`. All sessions for that browser share the original expiry. Opening another chat does not extend it.
+The browser stores only Spring AI session IDs in local storage. It reloads messages from PostgreSQL with `GET /api/sessions/{sessionId}` and searches them locally. There is no global session list.
 
-- `GET /api/sessions` lists the current user's sessions, newest first. Add `?query=hello` to search previous questions.
-- `GET /api/sessions/{sessionId}` loads the selected session's user and assistant messages.
-- `POST /api/chat` starts or resumes a session and streams the reply.
-
-The browser sends the cookie automatically. API clients must keep it between requests. Clearing it or reaching expiry starts a fresh history on the next message. Expired sessions are hidden and are not deleted by the application.
+Treat the session ID as a secret. Anyone with the ID can read or continue that chat. Clearing local storage forgets IDs on this browser. Each session expires 30 days after creation. Expiry blocks access without deleting stored messages.
 
 ## Streaming
 
@@ -51,4 +47,4 @@ data: {"type":"text","text":"Hi"}
 data: {"type":"done"}
 ```
 
-For the next message, send `{"message":"Continue","sessionId":"abc"}` with the same cookie. An unknown, expired or unowned session returns HTTP 404. A model failure can end the stream with an `error` event instead of `done`.
+For the next message, send `{"message":"Continue","sessionId":"abc"}` using the ID from the first event. An unknown or expired session returns HTTP 404. A model failure can end the stream with an `error` event instead of `done`.

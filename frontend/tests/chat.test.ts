@@ -5,6 +5,7 @@ import { readEvents, sessionTurns, Turn, type ChatEvent } from '../src/chat.ts';
 test('restores a session as completed turns in message order', () => {
   const turns = sessionTurns({
     id: 'test',
+    createdAt: 0,
     messages: [
       { role: 'user', text: 'First question' },
       { role: 'assistant', text: 'First reply' },

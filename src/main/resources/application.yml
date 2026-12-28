@@ -20,6 +20,7 @@ spring:
     name: spring-ai-agent
   ai:
     session:
+      time-to-live: 30d
       repository:
         jdbc:
           initialize-schema: always

@@ -1,35 +1,31 @@
 import { ChatEvent, readEvents, Session, SessionDetails } from './chat';
 
 const apiPrefix = '/api';
-let expiryTimer: number | undefined;
+const sessionsKey = 'chat.sessionIds';
 
-function scheduleExpiry(response: Response): void {
-  const expiresAt = Number(response.headers.get('X-Chat-Expires-At'));
-  if (!expiresAt) return;
-  window.clearTimeout(expiryTimer);
-
-  // A 30-day cookie outlives the maximum browser timeout.
-  const serverTime = Date.parse(response.headers.get('Date') ?? '') || Date.now();
-  const deadline = Date.now() + expiresAt - serverTime;
-  function checkExpiry(): void {
-    const remaining = deadline - Date.now();
-    if (remaining <= 0) location.reload();
-    else expiryTimer = window.setTimeout(checkExpiry, Math.min(remaining, 2_147_483_647));
-  }
-  checkExpiry();
+function savedIds(): string[] {
+  return JSON.parse(localStorage.getItem(sessionsKey) ?? '[]');
 }
 
-export async function listSessions(query = ''): Promise<Session[]> {
-  const search = query ? '?' + new URLSearchParams({ query }) : '';
-  const response = await fetch(`${apiPrefix}/sessions${search}`);
-  if (!response.ok) throw new Error(response.statusText);
-  scheduleExpiry(response);
-  return response.json();
+export function rememberSession(sessionId: string): void {
+  localStorage.setItem(sessionsKey, JSON.stringify([sessionId, ...savedIds()]));
+}
+
+export function forgetSession(sessionId: string): void {
+  localStorage.setItem(sessionsKey, JSON.stringify(savedIds().filter(id => id !== sessionId)));
+}
+
+export function listSessions(): Session[] {
+  const ids = savedIds();
+  return ids.map((id, index) => ({ id, title: `Chat ${ids.length - index}` }));
 }
 
 export async function getSession(sessionId: string): Promise<SessionDetails | null> {
   const response = await fetch(`${apiPrefix}/sessions/${encodeURIComponent(sessionId)}`);
-  if (response.status === 404) return null;
+  if (response.status === 404) {
+    forgetSession(sessionId);
+    return null;
+  }
   if (!response.ok) throw new Error(response.statusText);
   return response.json();
 }
@@ -46,6 +42,5 @@ export async function* chat(sessionId: string | undefined, message: string, sign
     return;
   }
   if (!response.ok || !response.body) throw new Error(response.statusText);
-  scheduleExpiry(response);
   yield* readEvents(response.body);
 }

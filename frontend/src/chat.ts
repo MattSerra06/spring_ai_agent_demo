@@ -1,7 +1,7 @@
 export interface Session {
   id: string;
   title: string;
-  createdAt: number;
+  createdAt?: number;
 }
 
 export interface ChatEvent {
@@ -17,6 +17,7 @@ export interface ChatEvent {
 
 export interface SessionDetails {
   id: string;
+  createdAt: number;
   messages: { role: 'user' | 'assistant'; text: string }[];
 }
 

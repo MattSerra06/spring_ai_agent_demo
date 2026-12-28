@@ -35,11 +35,7 @@
         <app-icon name="panel"/>
       </button>
     }
-    @if (active(); as session) {
-      <span>{{ session.title }}</span>
-    } @else {
-      <span></span>
-    }
+    <span [title]="active()?.title ?? ''">{{ active()?.title }}</span>
     @if (!sidebar()) {
       <button class="square" title="New chat" aria-label="New chat"
               [disabled]="streaming() || loading()" (click)="select(null)"><app-icon name="plus"/></button>

@@ -10,6 +10,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.ai.agent.AgentEvent;
 import org.springframework.ai.agent.AgentRun;
 import org.springframework.ai.chat.messages.MessageType;
+import org.springframework.ai.session.CreateSessionRequest;
 import org.springframework.ai.session.EventFilter;
 import org.springframework.ai.session.Session;
 import org.springframework.ai.session.SessionService;
@@ -20,7 +21,6 @@ import org.springframework.web.server.ResponseStatusException;
 import java.time.Instant;
 import java.util.List;
 import java.util.Set;
-import java.util.UUID;
 import java.util.concurrent.CancellationException;
 
 @Service
@@ -48,7 +48,7 @@ public class ChatServiceImpl implements ChatService {
         List<SessionMessage> messages = sessionService.getEvents(sessionId, CHAT_MESSAGES).stream()
                 .map(event -> new SessionMessage(event.getMessageType().getValue(), event.getMessage().getText()))
                 .toList();
-        return new SessionDetails(session.id(), session.createdAt().toEpochMilli(), messages);
+        return new SessionDetails(session.id(), title(session), session.createdAt().toEpochMilli(), messages);
     }
 
     @Override
@@ -56,13 +56,13 @@ public class ChatServiceImpl implements ChatService {
         if (request.message() == null || request.message().isBlank()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         }
-        String sessionId = request.sessionId() == null
-                ? UUID.randomUUID().toString()
-                : requireActiveSession(request.sessionId()).id();
+        Session session = request.sessionId() == null
+                ? createSession(request.message())
+                : requireActiveSession(request.sessionId());
 
         return SourceTask.<ChatEvent>fromProducer(sink -> {
-            sink.send(new ChatEvent.Session(sessionId));
-            try (AgentRun<String> run = agentService.stream(sessionId, request.message())) {
+            sink.send(new ChatEvent.Session(session.id(), title(session)));
+            try (AgentRun<String> run = agentService.stream(session.id(), request.message())) {
                 Source<AgentEvent> events = run.events();
                 while (events.receiveNext()) {
                     chatEventHandler.handle(events.next(), sink);
@@ -76,6 +76,18 @@ public class ChatServiceImpl implements ChatService {
             }
             sink.send(new ChatEvent.Done());
         }).start();
+    }
+
+    private Session createSession(String message) {
+        String title = message.strip().lines().findFirst().orElseThrow();
+        if (title.codePointCount(0, title.length()) > 80) {
+            title = title.substring(0, title.offsetByCodePoints(0, 79)).stripTrailing() + "…";
+        }
+        return sessionService.create(CreateSessionRequest.builder().metadata("title", title).build());
+    }
+
+    private static String title(Session session) {
+        return (String) session.metadata().get("title");
     }
 
     private Session requireActiveSession(String sessionId) {

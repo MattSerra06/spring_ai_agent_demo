@@ -7,6 +7,7 @@ export interface Session {
 export interface ChatEvent {
   type: 'session' | 'reasoning' | 'tool_start' | 'tool_end' | 'text' | 'done' | 'error';
   sessionId?: string;
+  title?: string | null;
   code?: number;
   id?: string;
   text?: string | null;
@@ -17,6 +18,7 @@ export interface ChatEvent {
 
 export interface SessionDetails {
   id: string;
+  title: string | null;
   createdAt: number;
   messages: { role: 'user' | 'assistant'; text: string }[];
 }

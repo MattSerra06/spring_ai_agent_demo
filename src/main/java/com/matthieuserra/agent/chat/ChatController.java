@@ -1,7 +1,10 @@
 package com.matthieuserra.agent.chat;
 
 import io.spring.streamsource.flow.FlowSourceAdapter;
-import org.springframework.ai.session.Session;
+import org.springframework.http.CacheControl;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -16,16 +19,18 @@ import static org.springframework.http.MediaType.TEXT_EVENT_STREAM_VALUE;
 public class ChatController {
 
     private final ChatService chatService;
-    private final ChatSessionService chatSessionService;
 
-    public ChatController(ChatService chatService, ChatSessionService chatSessionService) {
+    public ChatController(ChatService chatService) {
         this.chatService = chatService;
-        this.chatSessionService = chatSessionService;
+    }
+
+    @GetMapping("/{sessionId}")
+    public ResponseEntity<SessionDetails> getSession(@PathVariable String sessionId) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(chatService.getSession(sessionId));
     }
 
     @PostMapping(produces = TEXT_EVENT_STREAM_VALUE)
     public Flow.Publisher<ChatEvent> chat(@RequestBody ChatRequest request) {
-        Session session = chatSessionService.startOrResume(request);
-        return FlowSourceAdapter.toPublisher(chatService.chat(session.id(), request.message()));
+        return FlowSourceAdapter.toPublisher(chatService.chat(request));
     }
 }

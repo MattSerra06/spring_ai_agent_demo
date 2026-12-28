@@ -1,6 +1,7 @@
 package com.matthieuserra.agent.chat;
 
 import com.matthieuserra.agent.AgentService;
+import com.matthieuserra.agent.chat.SessionDetails.SessionMessage;
 import io.spring.streamsource.SinkCompleteException;
 import io.spring.streamsource.Source;
 import io.spring.streamsource.task.SourceTask;
@@ -8,28 +9,60 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.agent.AgentEvent;
 import org.springframework.ai.agent.AgentRun;
+import org.springframework.ai.chat.messages.MessageType;
+import org.springframework.ai.session.EventFilter;
+import org.springframework.ai.session.Session;
+import org.springframework.ai.session.SessionService;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.web.server.ResponseStatusException;
 
+import java.time.Instant;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.CancellationException;
 
 @Service
 public class ChatServiceImpl implements ChatService {
 
     private static final Logger log = LoggerFactory.getLogger(ChatServiceImpl.class);
+    private static final EventFilter CHAT_MESSAGES = EventFilter.builder()
+            .messageTypes(Set.of(MessageType.USER, MessageType.ASSISTANT))
+            .excludeSynthetic(true)
+            .build();
 
     private final AgentService agentService;
+    private final SessionService sessionService;
     private final ChatEventHandler chatEventHandler;
 
-    public ChatServiceImpl(AgentService agentService, ChatEventHandler chatEventHandler) {
+    public ChatServiceImpl(AgentService agentService, SessionService sessionService, ChatEventHandler chatEventHandler) {
         this.agentService = agentService;
+        this.sessionService = sessionService;
         this.chatEventHandler = chatEventHandler;
     }
 
     @Override
-    public Source<ChatEvent> chat(String sessionId, String message) {
+    public SessionDetails getSession(String sessionId) {
+        Session session = requireActiveSession(sessionId);
+        List<SessionMessage> messages = sessionService.getEvents(sessionId, CHAT_MESSAGES).stream()
+                .map(event -> new SessionMessage(event.getMessageType().getValue(), event.getMessage().getText()))
+                .toList();
+        return new SessionDetails(session.id(), session.createdAt().toEpochMilli(), messages);
+    }
+
+    @Override
+    public Source<ChatEvent> chat(ChatRequest request) {
+        if (request.message() == null || request.message().isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        }
+        String sessionId = request.sessionId() == null
+                ? UUID.randomUUID().toString()
+                : requireActiveSession(request.sessionId()).id();
+
         return SourceTask.<ChatEvent>fromProducer(sink -> {
             sink.send(new ChatEvent.Session(sessionId));
-            try (AgentRun<String> run = agentService.stream(sessionId, message)) {
+            try (AgentRun<String> run = agentService.stream(sessionId, request.message())) {
                 Source<AgentEvent> events = run.events();
                 while (events.receiveNext()) {
                     chatEventHandler.handle(events.next(), sink);
@@ -43,5 +76,13 @@ public class ChatServiceImpl implements ChatService {
             }
             sink.send(new ChatEvent.Done());
         }).start();
+    }
+
+    private Session requireActiveSession(String sessionId) {
+        Session session = sessionId.isBlank() ? null : sessionService.findById(sessionId);
+        if (session == null || session.expiresAt() == null || !session.expiresAt().isAfter(Instant.now())) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        }
+        return session;
     }
 }

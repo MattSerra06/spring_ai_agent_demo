@@ -132,7 +132,7 @@ class ChatStreamTests {
     }
 
     private void verifySessionRestored(URI chatUri, String sessionId) throws IOException {
-        URI sessionUri = chatUri.resolve("/api/sessions/" + sessionId);
+        URI sessionUri = URI.create(chatUri + "/" + sessionId);
         HttpURLConnection session = open(sessionUri);
         assertThat(session.getHeaderField("Cache-Control")).isEqualTo("no-store");
         assertThat(readBody(session)).containsSubsequence(sessionId, "user", "Hi", "assistant", "Hello world");
@@ -144,7 +144,7 @@ class ChatStreamTests {
     }
 
     private static void assertSessionUnavailable(URI chatUri, String sessionId) throws IOException {
-        URI sessionUri = chatUri.resolve("/api/sessions/" + sessionId);
+        URI sessionUri = URI.create(chatUri + "/" + sessionId);
         assertThat(open(sessionUri).getResponseCode()).isEqualTo(404);
         assertThat(resume(chatUri, sessionId).getResponseCode()).isEqualTo(404);
     }

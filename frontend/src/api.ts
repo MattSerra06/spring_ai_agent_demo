@@ -1,6 +1,6 @@
 import { ChatEvent, readEvents, Session, SessionDetails } from './chat';
 
-const apiPrefix = '/api';
+const chatUrl = '/api/chat';
 const sessionsKey = 'chat.sessionIds';
 
 function savedIds(): string[] {
@@ -21,7 +21,7 @@ export function listSessions(): Session[] {
 }
 
 export async function getSession(sessionId: string): Promise<SessionDetails | null> {
-  const response = await fetch(`${apiPrefix}/sessions/${encodeURIComponent(sessionId)}`);
+  const response = await fetch(`${chatUrl}/${encodeURIComponent(sessionId)}`);
   if (response.status === 404) {
     forgetSession(sessionId);
     return null;
@@ -31,7 +31,7 @@ export async function getSession(sessionId: string): Promise<SessionDetails | nu
 }
 
 export async function* chat(sessionId: string | undefined, message: string, signal: AbortSignal): AsyncGenerator<ChatEvent> {
-  const response = await fetch(`${apiPrefix}/chat`, {
+  const response = await fetch(chatUrl, {
     method: 'POST',
     headers: { Accept: 'text/event-stream', 'Content-Type': 'application/json' },
     body: JSON.stringify({ message, sessionId }),

@@ -4,5 +4,7 @@ import io.spring.streamsource.Source;
 
 public interface ChatService {
 
-    Source<ChatEvent> chat(String sessionId, String message);
+    SessionDetails getSession(String sessionId);
+
+    Source<ChatEvent> chat(ChatRequest request);
 }

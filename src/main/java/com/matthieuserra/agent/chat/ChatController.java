@@ -1,6 +1,6 @@
 package com.matthieuserra.agent.chat;
 
-import io.spring.streamsource.flow.FlowSourceAdapter;
+import io.spring.streamsource.Source;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -9,8 +9,6 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
-
-import java.util.concurrent.Flow;
 
 import static org.springframework.http.MediaType.TEXT_EVENT_STREAM_VALUE;
 
@@ -31,7 +29,7 @@ public class ChatController {
     }
 
     @PostMapping(value = "/chat", produces = TEXT_EVENT_STREAM_VALUE)
-    public Flow.Publisher<ChatEvent> chat(@RequestBody ChatRequest request) {
-        return FlowSourceAdapter.toPublisher(chatService.chat(request));
+    public Source<ChatEvent> chat(@RequestBody ChatRequest request) {
+        return chatService.chat(request);
     }
 }

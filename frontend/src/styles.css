@@ -177,10 +177,10 @@ article { overflow-wrap: anywhere; }
 .process > .step:focus-visible { outline-offset: 3px; }
 .process > ol { list-style: none; padding: 0; }
 .process > ol > li { position: relative; margin-top: 12px; }
-.thought, .note { padding-left: 34px; }
-.thought { white-space: pre-wrap; line-height: 1.45; }
+.thought { padding-left: 34px; white-space: pre-wrap; line-height: 1.45; }
 .thought::before { content: ''; position: absolute; left: 10px; top: 4px; bottom: 4px; width: 4px; background: repeating-linear-gradient(var(--line) 0 4px, transparent 4px 8px); }
-.note { color: var(--ink); }
+/* An interim text looks like the answer, so it does not move when a tool call turns it into a step. */
+.note { color: var(--ink); font-size: 17px; line-height: 1.45; }
 .note .answer { margin-top: 0; }
 summary { width: fit-content; max-width: 100%; cursor: pointer; }
 summary::-webkit-details-marker { display: none; }
@@ -196,7 +196,7 @@ summary:focus-visible { outline: 3px solid currentColor; outline-offset: 3px; }
 .details pre { max-height: 18rem; margin: 4px 0 12px; padding: 12px; overflow: auto; background: var(--tile); color: var(--ink); white-space: pre-wrap; font-size: 14px; }
 .details pre:last-child { margin-bottom: 0; }
 
-.answer { margin-top: 10px; }
+.answer { margin-top: 12px; }
 .answer > * { margin: 10px 0 0; }
 .answer > :first-child { margin-top: 0; }
 .answer li + li, .answer li > ul, .answer li > ol { margin-top: 4px; }

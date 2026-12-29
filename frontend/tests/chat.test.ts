@@ -43,10 +43,8 @@ test('streams reasoning with nullable text and summary until the first answer to
   turn.apply({ type: 'reasoning', text: null, summary: null });
   turn.apply({ type: 'text', text: ' ' });
   assert.deepEqual(turn.steps, [{ type: 'reasoning', text: 'Checking sources.' }]);
-  assert.equal(turn.expanded, true);
   turn.apply({ type: 'text', text: 'Answer' });
   assert.equal(turn.answer, 'Answer');
-  assert.equal(turn.expanded, false);
 });
 
 test('keeps inputs and outcomes together when the same tool runs twice', () => {
@@ -74,7 +72,7 @@ test('a stream error keeps the partial answer visible', () => {
   assert.equal(turn.error, 'Erreur');
 });
 
-test('groups reasoning, tools and interim text before the final answer', () => {
+test('groups reasoning, tools and interim text, and keeps them open before the final answer', () => {
   const events: ChatEvent[] = [
     { type: 'reasoning', text: 'Préparation' },
     { type: 'tool_call', name: 'search', status: 'SUCCESS', input: '{}', output: '[]' },
@@ -88,14 +86,17 @@ test('groups reasoning, tools and interim text before the final answer', () => {
     { type: 'done' }
   ];
   const turn = new Turn('Prix en PACA');
-  events.forEach(event => turn.apply(event));
+  for (const event of events) {
+    turn.apply(event);
+    assert.equal(turn.expanded, true);
+  }
   assert.deepEqual(turn.steps, [...events.slice(0, 5), events[6]]);
   assert.equal(turn.answer, 'Voici les prix.');
-  assert.equal(turn.expanded, false);
 });
 
-test('keeps the steps open when the turn ends without a final answer', () => {
+test('opens the steps when the turn ends without a final answer', () => {
   const turn = new Turn('Question');
+  turn.expanded = false;
   turn.apply({ type: 'text', text: 'Je cherche.' });
   turn.apply({ type: 'tool_call', name: 'search', status: 'SUCCESS', input: '{}', output: '[]' });
   assert.equal(turn.expanded, false);

@@ -195,6 +195,8 @@ class App {
       if (!turn.finished) {
         turn.finish(signal.aborted ? 'Response stopped.' : 'Connection lost. Please try again.');
       }
+      // The steps stay open while Pistou works, then fold unless someone scrolled up to read them.
+      if (turn.answer && this.autoScroll()) turn.expanded = false;
       if (turn.error) this.showError(turn.error, question);
       else this.celebrate();
       this.streaming.set(false);

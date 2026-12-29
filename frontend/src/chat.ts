@@ -91,11 +91,7 @@ export class Turn {
         this.add(event);
         break;
       case 'text':
-        if (this.answer) this.answer += event.text;
-        else if (event.text.trim()) {
-          if (!this.steps.some(step => step.type === 'text')) this.expanded = false;
-          this.answer = event.text;
-        }
+        if (this.answer || event.text.trim()) this.answer += event.text;
         break;
       case 'error':
         this.finish(event.text || 'The response was interrupted.');

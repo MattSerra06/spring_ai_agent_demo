@@ -56,7 +56,12 @@
   </header>
 
   <div class="mascot">
-    <app-pistou [size]="pistouSize()" [mood]="mood()"/>
+    <button class="pet" title="Pet Pistou" (mousedown)="$event.preventDefault()" (click)="pet()">
+      <app-pistou [size]="pistouSize()" [mood]="mood()"/>
+      @for (burst of hearts(); track burst) {
+        @for (heart of [1, 2, 3]; track heart) { <app-icon name="heart" [scale]="turns().length ? 2 : 3"/> }
+      }
+    </button>
     <h1 class="pixel">Pistou</h1>
   </div>
 
@@ -68,6 +73,17 @@
             <h2 aria-label="Hi, I’m Pistou.">Hi, I’m P<span class="sprout">ı<app-icon name="sprout"/></span>stou.</h2>
             <p>I answer your questions and keep track of our chat.</p>
           </div>
+          <section class="topics" aria-labelledby="topics-title">
+            <h3 id="topics-title">A few ideas to start</h3>
+            <div>
+              @for (topic of topics; track topic.question) {
+                <button class="topic pixel" [class]="topic.color" [disabled]="loading()" (click)="send(topic.question)">
+                  <app-icon [name]="topic.icon" [scale]="4"/>
+                  <span>{{ topic.question }}</span>
+                </button>
+              }
+            </div>
+          </section>
         } @else {
           <p class="date">{{ longDate.format(active()?.createdAt) }}</p>
         }
@@ -137,16 +153,16 @@
   <div class="composer">
     <div class="column">
       <div class="field pixel">
-        <textarea #editor class="pixel" rows="1" aria-label="Your message" [readOnly]="loading()"
+        <textarea #editor rows="1" aria-label="Your message" [readOnly]="loading()"
                   [placeholder]="active() ? 'Ask a follow-up' : 'Ask a question'"
                   (input)="draft.set(editor.value); listening.set(true); resize(editor)" (focus)="listening.set(true)"
                   (blur)="listening.set(false)" (keydown)="keydown($event)"></textarea>
+        @if (streaming()) {
+          <button class="send pixel" title="Stop generating" aria-label="Stop generating" (click)="stop()">Stop</button>
+        } @else {
+          <button class="send pixel" [disabled]="loading() || !draft().trim()" (click)="send()">Send</button>
+        }
       </div>
-      @if (streaming()) {
-        <button class="send pixel" title="Stop generating" aria-label="Stop generating" (click)="stop()">Stop</button>
-      } @else {
-        <button class="send pixel" [disabled]="loading() || !draft().trim()" (click)="send()">Send</button>
-      }
     </div>
   </div>
 </main>

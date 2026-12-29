@@ -27,10 +27,6 @@
         <p>{{ loading() ? 'Loading chats…' : 'Your chats will appear here.' }}</p>
       }
     </nav>
-    <input hidden #backup type="file" accept=".json" (change)="restoreSessions(backup)">
-    <button class="restore pixel" [disabled]="loading() || streaming()" (click)="backup.click()">
-      <app-icon name="history"/> Restore chat IDs
-    </button>
   </aside>
 }
 

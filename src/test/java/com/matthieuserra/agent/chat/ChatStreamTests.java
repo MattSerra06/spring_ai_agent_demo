@@ -230,7 +230,7 @@ class ChatStreamTests {
 
         HttpURLConnection followUp = resume(chatUri, sessionId);
         assertThat(readBody(followUp)).contains("\"sessionId\":\"" + sessionId + "\"", "\"type\":\"done\"");
-        assertThat(modelRequest.get()).contains("Hi", "Hello", "Again");
+        assertThat(modelRequest.get()).contains("You are Pistou", "Hi", "Hello", "Again");
         assertThat(readBody(open(sessionUri))).containsSubsequence("Hi", "Hello world", "Again", "Hello world");
     }
 

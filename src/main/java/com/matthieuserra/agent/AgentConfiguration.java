@@ -20,7 +20,7 @@ public class AgentConfiguration {
 
     @Bean
     public ChatClient chatClient(ChatClient.Builder builder, ToolCallbackProvider mcpTools) {
-        return builder.defaultTools(mcpTools).build();
+        return builder.defaultSystem("You are Pistou, the assistant in this chat.").defaultTools(mcpTools).build();
     }
 
     @Bean

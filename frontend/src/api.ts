@@ -7,8 +7,8 @@ function savedIds(): string[] {
   return JSON.parse(localStorage.getItem(sessionsKey) ?? '[]');
 }
 
-export function rememberSessions(ids: string[]): void {
-  localStorage.setItem(sessionsKey, JSON.stringify([...new Set([...ids, ...savedIds()])]));
+export function rememberSession(id: string): void {
+  localStorage.setItem(sessionsKey, JSON.stringify([id, ...savedIds()]));
 }
 
 export async function listSessions(): Promise<Session[]> {

@@ -71,27 +71,6 @@ class App {
     if (this.mobile.matches && !this.pendingDeletion()) this.sidebar.set(false);
   }
 
-  async restoreSessions(input: HTMLInputElement): Promise<void> {
-    const file = input.files?.[0];
-    if (!file) return;
-    input.value = '';
-    try {
-      const ids: unknown = JSON.parse(await file.text());
-      const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
-      if (!Array.isArray(ids) || !ids.length || !ids.every(id => typeof id === 'string' && uuid.test(id))) {
-        this.showError('Choose a JSON file containing chat IDs.');
-        return;
-      }
-      api.rememberSessions(ids);
-      this.sessions.set(await api.listSessions());
-      const restored = this.sessions().find(session => ids.includes(session.id));
-      if (restored) await this.select(restored);
-      else this.showError('No available chats found in this file.');
-    } catch {
-      this.showError('Could not restore chats from this file.');
-    }
-  }
-
   async deleteSession(session: Session): Promise<void> {
     this.loading.set(true);
     try {
@@ -189,7 +168,7 @@ class App {
             const session: Session = { id: event.sessionId, title: event.title ?? question, createdAt: Date.now() };
             this.sessions.update(sessions => [session, ...sessions]);
             this.active.set(session);
-            api.rememberSessions([session.id]);
+            api.rememberSession(session.id);
           }
           continue;
         }

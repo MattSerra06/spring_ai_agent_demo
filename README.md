@@ -37,7 +37,7 @@ Set `MISTRAL_API_KEY` and `LINKUP_API_KEY` separately in the application environ
 
 ## Sessions
 
-The browser stores only Spring AI session IDs in local storage. On startup it sends these IDs to `POST /api/chat/summaries` to load titles and dates for available chats. Selecting a chat loads its messages from PostgreSQL with `GET /api/chat/{sessionId}`. Use **Restore chat IDs** in the sidebar to import a JSON array of session IDs.
+The browser stores only Spring AI session IDs in local storage. On startup it sends these IDs to `POST /api/chat/summaries` to load titles and dates for available chats. Selecting a chat loads its messages from PostgreSQL with `GET /api/chat/{sessionId}`.
 
 Spring AI stores the first line of the opening message (up to 80 characters) as `title` in the session metadata. The title appears in the first stream event and the session response.
 

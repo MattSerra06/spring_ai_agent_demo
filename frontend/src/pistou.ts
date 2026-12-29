@@ -1,5 +1,6 @@
 import { Component, computed, DestroyRef, effect, ElementRef, inject, input, signal, untracked } from '@angular/core';
 import { draw, GRID, Mood, MOODS, Pose } from './sprite';
+import { dark } from './theme';
 
 type Frame = [change: Partial<Pose>, milliseconds: number];
 type Track = 'body' | 'lid' | 'sprout' | 'scarf' | 'breath' | 'breeze' | 'dots' | 'blush' | 'gaze' | 'release' | 'mood';
@@ -44,9 +45,7 @@ export class Pistou {
   readonly mood = input.required<Mood>();
 
   private readonly element: HTMLElement = inject(ElementRef).nativeElement;
-  private readonly darkScheme = matchMedia('(prefers-color-scheme: dark)');
   private readonly reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
-  private readonly dark = signal(this.darkScheme.matches);
   private readonly asleep = signal(false);
   private readonly petted = signal(false);
   private readonly pose = signal<Pose>(MOODS.idle);
@@ -66,7 +65,7 @@ export class Pistou {
     return this.asleep() && (mood === 'idle' || mood === 'listening') ? 'asleep' : mood;
   });
   readonly label = computed(() => LABELS[this.shown()]);
-  readonly layers = computed(() => draw(this.pose(), this.dark()));
+  readonly layers = computed(() => draw(this.pose(), dark()));
 
   constructor() {
     effect(() => {
@@ -80,7 +79,6 @@ export class Pistou {
     const listeners = new AbortController();
     const { signal } = listeners;
     const restart = () => this.start(this.shown(), true);
-    this.darkScheme.addEventListener('change', () => this.dark.set(this.darkScheme.matches), { signal });
     this.reducedMotion.addEventListener('change', restart, { signal });
     document.addEventListener('visibilitychange', restart, { signal });
     window.addEventListener('pointermove', event => this.follow(event), { signal, passive: true });

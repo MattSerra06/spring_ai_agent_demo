@@ -44,7 +44,7 @@ test('streams reasoning with nullable text and summary until the first answer to
   turn.apply({ type: 'reasoning', text: null, summary: null });
   turn.apply({ type: 'text', text: ' ' });
   assert.deepEqual(turn.blocks, [{
-    type: 'activity', toolCount: 0, steps: [{ type: 'reasoning', text: 'Checking sources.' }]
+    type: 'activity', steps: [{ type: 'reasoning', text: 'Checking sources.' }]
   }]);
   turn.apply({ type: 'text', text: 'Answer' });
   assert.deepEqual(turn.blocks[1], { type: 'text', text: 'Answer' });
@@ -62,7 +62,7 @@ test('keeps inputs and outcomes together when the same tool runs twice', () => {
   turn.apply(failure);
   turn.apply({ type: 'text', text: 'À Lyon' });
   assert.deepEqual(turn.blocks, [
-    { type: 'activity', toolCount: 2, steps: [success, failure] },
+    { type: 'activity', steps: [success, failure] },
     { type: 'text', text: 'À Lyon' }
   ]);
 });
@@ -92,9 +92,9 @@ test('groups reasoning and tools until the answer starts or resumes', () => {
   const turn = new Turn('Prix en PACA');
   events.forEach(event => turn.apply(event));
   assert.deepEqual(turn.blocks, [
-    { type: 'activity', toolCount: 1, steps: events.slice(0, 3) },
+    { type: 'activity', steps: events.slice(0, 3) },
     { type: 'text', text: 'Je compare.' },
-    { type: 'activity', toolCount: 1, steps: [events[4], events[6]] },
+    { type: 'activity', steps: [events[4], events[6]] },
     { type: 'text', text: 'Voici les prix.' }
   ]);
   assert.deepEqual(new Turn(turn.question, events).blocks, turn.blocks);

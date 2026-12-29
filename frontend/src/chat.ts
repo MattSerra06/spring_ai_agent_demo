@@ -43,7 +43,6 @@ export function sessionTurns(session: SessionDetails): Turn[] {
 interface Activity {
   type: 'activity';
   steps: (ToolCall | { type: 'reasoning'; text: string })[];
-  toolCount: number;
 }
 
 type Block = Activity | { type: 'text'; text: string };
@@ -65,7 +64,7 @@ export class Turn {
   private activity(): Activity {
     const last = this.blocks.at(-1);
     if (last?.type === 'activity') return last;
-    const activity: Activity = { type: 'activity', steps: [], toolCount: 0 };
+    const activity: Activity = { type: 'activity', steps: [] };
     this.blocks.push(activity);
     return activity;
   }
@@ -82,9 +81,7 @@ export class Turn {
         break;
       }
       case 'tool_call': {
-        const activity = this.activity();
-        activity.steps.push(event);
-        activity.toolCount++;
+        this.activity().steps.push(event);
         break;
       }
       case 'text': {

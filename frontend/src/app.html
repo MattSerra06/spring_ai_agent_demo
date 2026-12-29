@@ -2,17 +2,17 @@
   <button class="scrim" aria-label="Close menu" (click)="sidebar.set(false)"></button>
   <aside aria-label="Conversations">
     <div class="actions">
-      <button class="new" [disabled]="streaming() || loading()" (click)="select(null)">
+      <button class="new pixel" [disabled]="streaming() || loading()" (click)="select(null)">
         <app-icon name="plus"/> New chat
       </button>
-      <button class="square" title="Hide sidebar" aria-label="Hide sidebar" (click)="sidebar.set(false)">
+      <button class="square pixel" title="Hide sidebar" aria-label="Hide sidebar" (click)="sidebar.set(false)">
         <app-icon name="panel"/>
       </button>
     </div>
     <h2>History</h2>
     <nav>
       @for (item of sessions(); track item.id) {
-        <div class="session-row">
+        <div class="session-row pixel">
           <button class="session" [attr.aria-current]="active()?.id === item.id ? 'page' : null"
                   [title]="item.title" [disabled]="streaming() || loading()" (click)="select(item)">
             <span>{{ item.title }}</span>
@@ -28,107 +28,152 @@
       }
     </nav>
     <input hidden #backup type="file" accept=".json" (change)="restoreSessions(backup)">
-    <button class="restore" [disabled]="loading() || streaming()" (click)="backup.click()">
+    <button class="restore pixel" [disabled]="loading() || streaming()" (click)="backup.click()">
       <app-icon name="history"/> Restore chat IDs
     </button>
   </aside>
 }
 
-<dialog #deleteDialog aria-labelledby="delete-title" aria-describedby="delete-message" (close)="pendingDeletion.set(null)">
+<dialog #deleteDialog class="pixel" aria-labelledby="delete-title" aria-describedby="delete-message" (close)="pendingDeletion.set(null)">
   <h2 id="delete-title">Delete chat?</h2>
   <p id="delete-message">This will permanently delete <strong>{{ pendingDeletion()?.title }}</strong> and all its messages from this browser and the server. This can’t be undone.</p>
   <div class="dialog-actions">
-    <button autofocus (click)="deleteDialog.close()">Cancel</button>
+    <button class="pixel" autofocus (click)="deleteDialog.close()">Cancel</button>
     @if (pendingDeletion(); as session) {
-      <button class="confirm-delete" (click)="deleteDialog.close(); deleteSession(session)">Delete chat</button>
+      <button class="confirm-delete pixel" (click)="deleteDialog.close(); deleteSession(session)">Delete chat</button>
     }
   </div>
 </dialog>
 
-<main [class.empty]="!turns().length" [inert]="mobile.matches && sidebar()">
+<main [class.started]="turns().length" [inert]="mobile.matches && sidebar()">
   <header>
     @if (!sidebar()) {
-      <button class="square" title="Show sidebar" aria-label="Show sidebar" (click)="sidebar.set(true)">
+      <button class="square pixel" title="Show sidebar" aria-label="Show sidebar" (click)="sidebar.set(true)">
         <app-icon name="panel"/>
       </button>
     }
     <span [title]="active()?.title ?? ''">{{ active()?.title }}</span>
     @if (!sidebar()) {
-      <button class="square" title="New chat" aria-label="New chat"
+      <button class="square pixel" title="New chat" aria-label="New chat"
               [disabled]="streaming() || loading()" (click)="select(null)"><app-icon name="plus"/></button>
     }
   </header>
 
-  <section class="thread" #thread (scroll)="follow(thread)" aria-label="Messages">
-    <div class="column">
-      @for (turn of turns(); track turn) {
-        <article>
-          <div class="question">{{ turn.question }}</div>
-          @for (block of turn.blocks; track block) {
-            @if (block.type === 'text') {
-              <div class="answer" [innerHTML]="block.text | markdown" [attr.aria-busy]="$last && !turn.finished"></div>
-            } @else {
-              @let running = $last && !turn.finished;
-              @let hasReasoning = block.steps.length > block.toolCount;
-              <details class="process" [open]="running">
-                <summary>
-                  <app-icon [name]="hasReasoning ? 'bulb' : 'tool'" [class.pulse]="running"/>
-                  @if (running || hasReasoning) { {{ running ? 'Thinking…' : 'Reasoning' }} }
-                  @if (block.toolCount) {
-                    <span>{{ block.toolCount }} tool call{{ block.toolCount === 1 ? '' : 's' }}</span>
-                  }
-                  <app-icon name="down"/>
-                </summary>
-                <div class="steps">
+  <div class="mascot">
+    <app-pistou [size]="pistouSize()" [mood]="mood()"/>
+    <h1 class="pixel">Pistou</h1>
+  </div>
+
+  <div class="view">
+    <section class="thread" #thread (scroll)="follow(thread)" aria-label="Messages">
+      <div class="column">
+        @if (!turns().length) {
+          <div class="welcome">
+            <h2 aria-label="Hi, I’m Pistou.">Hi, I’m P<span class="sprout">ı<app-icon name="sprout"/></span>stou.</h2>
+            <p>I search French public data and the web, and I tell you where it all comes from.</p>
+          </div>
+          <section class="topics" aria-labelledby="topics-title">
+            <h3 id="topics-title">{{ longDate.format() }}</h3>
+            <div>
+              @for (topic of topics; track topic.name) {
+                <button class="topic pixel" [class]="topic.color" [disabled]="loading()" (click)="send(topic.question)">
+                  <app-icon [name]="topic.icon" [scale]="4"/>
+                  <span>{{ topic.question }}</span>
+                </button>
+              }
+            </div>
+          </section>
+        } @else {
+          <p class="date">{{ longDate.format(active()?.createdAt) }}</p>
+        }
+        @for (turn of turns(); track turn) {
+          <article>
+            <div class="question pixel"><span class="hidden">You: </span>{{ turn.question }}</div>
+            <span class="hidden">Pistou: </span>
+            @for (block of turn.blocks; track block) {
+              @if (block.type === 'text') {
+                <div class="answer" [innerHTML]="block.text | markdown" [attr.aria-busy]="$last && !turn.finished"></div>
+              } @else {
+                @let running = $last && !turn.finished;
+                <div class="process">
                   @for (step of block.steps; track step) {
                     @if (step.type === 'reasoning') {
-                      <div class="thought">{{ step.text }}</div>
+                      @let thinking = running && $last;
+                      <details [open]="thinking" [class.running]="thinking">
+                        <summary class="step">
+                          <span class="mark">
+                            @if (thinking) { <i></i><i></i><i></i> } @else { <app-icon name="check"/> }
+                          </span>
+                          {{ thinking ? 'Thinking' : 'Reasoning' }} <app-icon name="expand"/>
+                        </summary>
+                        <div class="details thought">{{ step.text }}</div>
+                      </details>
                     } @else {
                       @let failed = step.status === 'FAILURE';
-                      <details class="tool" [class.failed]="failed">
-                        <summary>
-                          <app-icon name="tool"/><code>{{ step.name }}</code>
-                          @if (failed) { <span>Failed</span> }
-                          <app-icon name="down"/>
+                      <details>
+                        <summary class="step">
+                          <span class="mark"><app-icon [name]="failed ? 'close' : 'check'" [class.failed]="failed"/></span>
+                          <span class="call">
+                            <span><code>{{ step.name }}</code> <app-icon name="expand"/></span>
+                            <small>@if (failed) { <span class="error">Failed</span> } {{ step.input }}</small>
+                          </span>
                         </summary>
-                        <div>Input</div>
-                        <pre>{{ step.input }}</pre>
-                        <div>{{ failed ? 'Error' : 'Output' }}</div>
-                        <pre>{{ step.output }}</pre>
+                        <div class="details">
+                          <strong>Input</strong>
+                          <pre>{{ step.input }}</pre>
+                          <strong>{{ failed ? 'Error' : 'Output' }}</strong>
+                          <pre>{{ step.output }}</pre>
+                        </div>
                       </details>
                     }
                   }
+                  @if (running && block.steps.at(-1)?.type === 'tool_call') {
+                    <div class="step waiting running"><span class="mark"><i></i><i></i><i></i></span> Thinking</div>
+                  }
                 </div>
-              </details>
+              }
             }
-          }
-          @if (!turn.finished && !turn.blocks.length) {
-            <div class="process waiting"><app-icon class="pulse" name="bulb"/> Thinking…</div>
-          }
-        </article>
-      }
-    </div>
-  </section>
-
-  <div class="column input-area">
-    @if (!turns().length) {
-      <h1>How can I help?</h1>
+            @if (!turn.finished && !turn.blocks.length) {
+              <div class="process"><div class="step running"><span class="mark"><i></i><i></i><i></i></span> Thinking</div></div>
+            }
+          </article>
+        }
+        @if (turns().length && remainingTopics().length) {
+          <div class="more" role="group" aria-label="More questions" [class.busy]="streaming()">
+            @for (topic of remainingTopics(); track topic.name) {
+              <button class="topic pixel" [class]="topic.color" [attr.aria-label]="topic.question" [title]="topic.question"
+                      [disabled]="loading()" (click)="send(topic.question)">
+                <app-icon [name]="topic.icon"/> {{ topic.name }}
+              </button>
+            }
+          </div>
+        }
+      </div>
+    </section>
+    @if (turns().length && !autoScroll()) {
+      <button class="latest pixel" (click)="followLatest()"><app-icon name="latest"/> Back to the latest</button>
     }
-    <div class="composer">
-      <textarea #editor rows="1" aria-label="Your message" [readOnly]="loading()" [placeholder]="active() ? 'Ask a follow-up…' : 'Ask a question…'"
-                (input)="draft.set(editor.value); resize(editor)"
-                (keydown)="keydown($event)"></textarea>
+  </div>
+
+  <div class="composer">
+    <div class="column">
+      <div class="field pixel">
+        <textarea #editor class="pixel" rows="1" aria-label="Your message" [readOnly]="loading()"
+                  [placeholder]="active() ? 'Ask a follow-up' : 'Ask a question'"
+                  (input)="draft.set(editor.value); listening.set(true); resize(editor)" (focus)="listening.set(true)"
+                  (blur)="listening.set(false)" (keydown)="keydown($event)"></textarea>
+      </div>
       @if (streaming()) {
-        <button class="send" title="Stop generating" aria-label="Stop generating" (click)="stop()"><app-icon name="stop"/></button>
+        <button class="send pixel" title="Stop generating" aria-label="Stop generating" (click)="stop()">Stop</button>
       } @else {
-        <button class="send" title="Send" aria-label="Send" [disabled]="loading() || !draft().trim()" (click)="send()"><app-icon name="arrow"/></button>
+        <button class="send pixel" [disabled]="loading() || !draft().trim()" (click)="send()">Send</button>
       }
     </div>
   </div>
 </main>
 
 @if (snackbar(); as notice) {
-  <div class="snackbar">
+  <div class="snackbar pixel">
     <span role="alert">{{ notice.message }}</span>
     @if (notice.question; as question) {
       <button (click)="setDraft(question); dismissError()">Edit message</button>

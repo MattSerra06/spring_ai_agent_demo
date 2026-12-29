@@ -2,13 +2,29 @@ import { Component, computed, DestroyRef, effect, ElementRef, inject, input, sig
 import { draw, GRID, Mood, MOODS, Pose } from './sprite';
 
 type Frame = [change: Partial<Pose>, milliseconds: number];
-type Track = 'body' | 'lid' | 'sprout' | 'scarf' | 'breath' | 'breeze' | 'dots' | 'gaze' | 'release' | 'mood';
+type Track = 'body' | 'lid' | 'sprout' | 'scarf' | 'breath' | 'breeze' | 'dots' | 'blush' | 'gaze' | 'release' | 'mood';
 
 const SLEEP_DELAY = 60_000;
 const LABELS: Record<Mood, string> = {
   idle: 'Pistou', listening: 'Pistou is listening', thinking: 'Pistou is thinking', tool: 'Pistou is using a tool',
-  talking: 'Pistou is replying', happy: 'Pistou is happy', asleep: 'Pistou is asleep'
+  talking: 'Pistou is replying', happy: 'Pistou is happy', shy: 'Pistou is shy', asleep: 'Pistou is asleep'
 };
+
+// Every way to hide in the scarf when someone pets Pistou. The last pose is the one to show without motion.
+const SNUG: Pose = MOODS.shy;
+const TIGHT: Pose = { ...SNUG, eyes: 'tight', faceY: -3, sink: 3, scarf: 0 };
+const PEEK: Pose = { ...SNUG, eyes: 'open', lid: 'half', sink: 5, sprout: 0 };
+const HIDDEN: Pose = { ...SNUG, faceY: 0, sink: 9, scarf: 0 };
+const lean = (pose: Pose, side: number): Pose => ({ ...pose, sway: side, sprout: side, scarf: side < 0 ? 0 : 1 });
+const tremble = (times: number): Frame[] =>
+  Array(times).fill([[lean(TIGHT, -1), 70], [lean(TIGHT, 1), 70]]).flat();
+const REACTIONS: Frame[][] = [
+  [[{ ...SNUG, sink: 5, scarf: 0 }, 90], [SNUG, 420], [lean(SNUG, -1), 280], [SNUG, 160], [lean(SNUG, 1), 280], [SNUG, 160],
+    [lean(SNUG, -1), 280], [SNUG, 600]],
+  [[{ ...TIGHT, sink: 4 }, 90], [TIGHT, 260], ...tremble(5), [TIGHT, 320], ...tremble(3), [TIGHT, 420]],
+  [[{ ...HIDDEN, sink: 6 }, 80], [HIDDEN, 620], [{ ...PEEK, sink: 7 }, 90], [PEEK, 620], [{ ...PEEK, lid: 'closed' }, 90],
+    [{ ...PEEK, lookX: 1, sprout: 1 }, 420], [{ ...PEEK, lid: 'closed' }, 90], [PEEK, 560]]
+];
 
 const between = (min: number, max: number) => min + Math.random() * (max - min);
 const pick = <T>(items: T[]) => items[Math.floor(Math.random() * items.length)];
@@ -32,6 +48,7 @@ export class Pistou {
   private readonly reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
   private readonly dark = signal(this.darkScheme.matches);
   private readonly asleep = signal(false);
+  private readonly petted = signal(false);
   private readonly pose = signal<Pose>(MOODS.idle);
   // Each track runs one timer, so blinking never interrupts a head movement.
   private readonly timers = new Map<Track, number>();
@@ -41,9 +58,11 @@ export class Pistou {
   private target = { x: 0, y: 0 };
   private lastSide = 0;
   private lastGesture = '';
+  private lastReaction?: Frame[];
 
   private readonly shown = computed<Mood>(() => {
     const mood = this.mood();
+    if (this.petted()) return 'shy';
     return this.asleep() && (mood === 'idle' || mood === 'listening') ? 'asleep' : mood;
   });
   readonly label = computed(() => LABELS[this.shown()]);
@@ -81,6 +100,10 @@ export class Pistou {
     const cell = Math.max(1, Math.floor(this.size() * ratio / GRID)) / ratio;
     const offset = Math.floor((this.size() - cell * GRID) / 2 * ratio) / ratio;
     return `translate(${offset} ${offset}) scale(${cell})`;
+  }
+
+  pet(): void {
+    this.petted.set(true);
   }
 
   private stayAwake(): void {
@@ -122,6 +145,7 @@ export class Pistou {
     this.current = mood;
     this.following = false;
     this.stop();
+    if (mood === 'shy') return this.hide();
     if (document.hidden || this.reducedMotion.matches) return this.pose.set(rest);
 
     const live = () => {
@@ -129,6 +153,7 @@ export class Pistou {
       this.breeze();
       this.breathe();
       if (rest.eyes === 'open') this.scheduleBlink();
+      this.after('blush', 700, () => this.set({ blush: 0 }));
     };
     if (immediately) {
       this.pose.set(rest);
@@ -139,14 +164,30 @@ export class Pistou {
     const { magnifier, bubble } = this.pose();
     const opening: Frame[] = rest.eyes === 'open'
       ? [[{ lid: 'half', bubble: Math.min(rest.bubble, 2), voice: Math.min(rest.voice, 1) }, slow]] : [];
+    const shy = previous === 'shy';
     this.play('mood', [
-      [{ eyes: 'open', lid: 'half', mouth: 'none', jump: 0, lensLarge: false, voice: 0,
-        magnifier: Math.min(magnifier, 1), bubble: Math.min(bubble, 2) }, slow],
-      [{ ...rest, eyes: 'open', lid: 'closed', mouth: rest.voice ? 'smile' : rest.mouth, voice: 0, dots: 0,
+      shy ? [{ ...MOODS.idle, lid: 'closed', sink: 2, blush: 1, puff: 1 }, 110]
+        : [{ eyes: 'open', lid: 'half', mouth: 'none', jump: 0, lensLarge: false, voice: 0,
+          magnifier: Math.min(magnifier, 1), bubble: Math.min(bubble, 2) }, slow],
+      [{ ...rest, blush: shy ? 1 : 0, eyes: 'open', lid: 'closed', mouth: rest.voice ? 'smile' : rest.mouth, voice: 0, dots: 0,
         magnifier: Math.min(rest.magnifier, 1), bubble: Math.min(rest.bubble, 1) }, 100],
       ...opening,
       [{ lid: '', eyes: rest.eyes, mouth: rest.mouth, magnifier: rest.magnifier, bubble: rest.bubble, voice: rest.voice }, 40]
     ], live);
+  }
+
+  private hide(): void {
+    const reaction = this.lastReaction = pick(REACTIONS.filter(item => item !== this.lastReaction));
+    const done = () => this.petted.set(false);
+    if (document.hidden || this.reducedMotion.matches) {
+      this.set(reaction[reaction.length - 1][0]);
+      return this.after('mood', 2500, done);
+    }
+    this.play('mood', [
+      [{ ...MOODS.idle, lid: 'half', sink: 1, blush: 1 }, 90],
+      [{ lid: 'closed', sink: 2, sprout: 2, puff: 1 }, 90],
+      ...reaction
+    ], done);
   }
 
   private animate(mood: Mood): void {

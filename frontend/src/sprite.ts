@@ -9,7 +9,9 @@ const EYES = {
   half: ['....', '....', '....', 'EEEE', 'EEEE', 'EEEE'],
   closed: ['......', '......', '......', '......', 'EEEEEE', '......'],
   happy: ['......', '.EEEE.', 'EEEEEE', 'EE..EE', 'EE..EE', '......'],
-  asleep: ['......', '......', '......', 'E....E', '.EEEE.', '......']
+  asleep: ['......', '......', '......', 'E....E', '.EEEE.', '......'],
+  soft: ['.....', '.....', '.....', '.EEE.', 'E...E', '.....'],
+  tight: ['....', 'EE..', '.EE.', '..EE', '.EE.', 'EE..']
 };
 const MOUTHS = {
   none: [],
@@ -22,7 +24,13 @@ const MOUTHS = {
   a: ['EEEEEEE', 'EEEEEEE', '.ERRRE.'],
   big: ['EEEEEEE', 'EEEEEEE', '.EEEEE.', '..RRR..']
 };
-const SCARF = ['YYYYYYYYYYYYYYYYY', 'AAAAAAAAAAAAAAAAA', '.OOOOOOOOOOOOOOO.'];
+// The scarf puffs up when Pistou hides in it.
+const SCARF = [
+  { x: 5, y: 22, rows: ['YYYYYYYYYYYYYYYYY', 'AAAAAAAAAAAAAAAAA', '.OOOOOOOOOOOOOOO.'] },
+  { x: 3, y: 21, rows: ['..YYYYYYYYYYYYYYYYY..', 'YYYYYYYYYYYYYYYYYYYYY', 'AAAAAAAAAAAAAAAAAAAAA', '.OOOOOOOOOOOOOOOOOOO.'] },
+  { x: 2, y: 19, rows: ['...YYYYYYYYYYYYYYYYY...', '.YYYYYYYYYYYYYYYYYYYYY.', 'YYYYYYYYYYYYYYYYYYYYYYY', 'AAAAAYYYYYYYYYYYYYAAAAA',
+    'AAAAAAAAAAAAAAAAAAAAAAA', '.OOOOOOOOOOOOOOOOOOOOO.'] }
+];
 const SCARF_ENDS = [
   ['YYY.......', 'AAYYYY....', '..AAAYYY..', '.....AAYYY', '...OOAAAAY', 'OOOOOOOAAA', 'OO....OOOO'],
   ['..........', 'YYYY......', 'AAAYYYYY..', '...AAAAYYY', '....OOAAAY', '.OOOOOOAAA', 'OOOO..OOOO', 'O.........'],
@@ -58,7 +66,7 @@ const TILTED = [[2, 8], [2, 15], [0, 18], [0, 18], [0, 20], [0, 20], [0, 20], [0
 const OUTLINE = '#A08C74';
 const SCARF_COLORS = { Y: '#FFD21F', A: '#FFAE0D', O: '#FF8112' };
 const SPROUT_COLORS = { G: '#4F8A2B', D: '#86B53A' };
-const FACE_COLORS = { K: '#1B1512', R: '#F9500F', E: '#FFF6E0' };
+const FACE_COLORS = { K: '#1B1512', R: '#F9500F', B: '#F2230F', E: '#FFF6E0' };
 const ACCESSORY_COLORS = {
   a: '#FFAE0D', o: '#FF8112', j: '#F9500F', c: '#DE1D0A', k: '#1B1512', w: '#FFFCF3', e: '#FFF6E0', t: '#E3CFA4'
 };
@@ -67,12 +75,16 @@ const ACCESSORY_COLORS = {
 export interface Pose {
   turn: number;
   tilt: number;
+  /** Moves the whole head sideways. */
+  sway: number;
   faceY: number;
   lookX: number;
   lookY: number;
-  eyes: 'open' | 'happy' | 'asleep';
+  eyes: 'open' | 'happy' | 'asleep' | 'soft' | 'tight';
   lid: '' | 'half' | 'closed';
   mouth: keyof typeof MOUTHS;
+  /** 1 is red, 2 is red and larger. */
+  blush: number;
   sink: number;
   breath: number;
   jump: number;
@@ -80,6 +92,8 @@ export interface Pose {
   sprout: number;
   /** 0 is up, 2 is down. */
   scarf: number;
+  /** 2 is the largest. */
+  puff: number;
   /** 1 is put away, 2 is in front of the eye. */
   magnifier: number;
   lensX: number;
@@ -92,8 +106,8 @@ export interface Pose {
 }
 
 const FACE: Pose = {
-  turn: 0, tilt: 0, faceY: 0, lookX: 0, lookY: 0, eyes: 'open', lid: '', mouth: 'none', sink: 0, breath: 0, jump: 0, sprout: 0,
-  scarf: 1, magnifier: 0, lensX: 0, lensY: 0, lensLook: 0, lensLarge: false, bubble: 0, dots: 0, voice: 0
+  turn: 0, tilt: 0, sway: 0, faceY: 0, lookX: 0, lookY: 0, eyes: 'open', lid: '', mouth: 'none', blush: 0, sink: 0, breath: 0,
+  jump: 0, sprout: 0, scarf: 1, puff: 0, magnifier: 0, lensX: 0, lensY: 0, lensLook: 0, lensLarge: false, bubble: 0, dots: 0, voice: 0
 };
 
 export const MOODS = {
@@ -103,13 +117,16 @@ export const MOODS = {
   tool: { ...FACE, magnifier: 2 },
   talking: { ...FACE, mouth: 'big', voice: 2 },
   happy: { ...FACE, eyes: 'happy', mouth: 'laugh' },
+  shy: { ...FACE, eyes: 'soft', faceY: -5, sink: 4, sprout: 2, blush: 2, puff: 2 },
   asleep: { ...FACE, eyes: 'asleep', sink: 1, sprout: 2, scarf: 2 }
 } satisfies Record<string, Pose>;
 export type Mood = keyof typeof MOODS;
 
 export function draw(pose: Pose, outlined: boolean): Layer[] {
   const grid: Grid = new Map();
-  const { x: left, y: top, width, height, center } = HEAD;
+  const head: Grid = new Map();
+  const { y: top, width, height } = HEAD;
+  const left = HEAD.x + pose.sway;
   const headY = pose.jump + Math.max(-1, pose.sink + pose.breath);
   const side = Math.sign(pose.turn);
   const turned = Math.abs(pose.turn) === 2;
@@ -122,28 +139,33 @@ export function draw(pose: Pose, outlined: boolean): Layer[] {
   if (pose.tilt) {
     TILTED.forEach(([first, last], row) => {
       const [from, to] = pose.tilt > 0 ? [first, last] : [width - 1 - last, width - 1 - first];
-      stamp(grid, ['K'.repeat(to - from + 1)], left + from, top - 1 + row + headY);
+      stamp(head, ['K'.repeat(to - from + 1)], left + from, top - 1 + row + headY);
     });
   } else {
     const start = left - (pose.turn === 2 ? 1 : 0);
     const end = left + width + (pose.turn === -2 ? 1 : 0);
     for (let row = 0; row < height; row++) {
       const corner = row < 2 || row > height - 3 ? 2 : 0;
-      stamp(grid, ['K'.repeat(end - start - 2 * corner)], start + corner, top + row + headY);
+      stamp(head, ['K'.repeat(end - start - 2 * corner)], start + corner, top + row + headY);
     }
   }
-  stamp(grid, SCARF, 5, top + height + pose.jump);
 
-  const onFace = (cheek: number) => (x: number, y: number): [number, number] => [x, y + headY + cheek * pose.tilt + pose.faceY];
-  for (const cheek of [-1, 1]) drawEye(grid, pose, cheek, turned && cheek === side, onFace(cheek));
+  const onFace = (cheek: number) => (x: number, y: number): [number, number] =>
+    [x + pose.sway, y + headY + cheek * pose.tilt + pose.faceY];
+  for (const cheek of [-1, 1]) drawEye(head, pose, cheek, turned && cheek === side, onFace(cheek));
   for (const cheek of [-1, 1]) {
     const far = turned && cheek === side;
-    const row = 'R'.repeat(far ? 3 : 4);
-    const x = (cheek < 0 ? left + 2 + (far ? 1 : 0) : left + width - 6) + pose.turn;
-    stamp(grid, [row, row], x, top + 10, onFace(cheek));
+    const large = pose.blush === 2;
+    const row = (pose.blush ? 'B' : 'R').repeat(far ? 3 : large ? 5 : 4);
+    const x = (cheek < 0 ? HEAD.x + (large ? 1 : 2) + (far ? 1 : 0) : HEAD.x + width - 6) + pose.turn;
+    stamp(head, large ? [row, row, '.BBB.'] : [row, row], x, top + 10, onFace(cheek));
   }
   const mouth: string[] = MOUTHS[pose.mouth];
-  if (mouth.length) stamp(grid, mouth, center - (mouth[0].length >> 1) + pose.turn, top + 11, onFace(0));
+  if (mouth.length) stamp(head, mouth, HEAD.center - (mouth[0].length >> 1) + pose.turn, top + 11, onFace(0));
+  // The head goes down into the scarf, never below it.
+  for (const [cell, letter] of head) if (position(cell)[1] < top + height + pose.jump) grid.set(cell, letter);
+  const scarf = SCARF[pose.puff];
+  stamp(grid, scarf.rows, scarf.x, scarf.y + pose.jump);
 
   drawMagnifier(grid, pose, top + 2 + pose.lensY + headY);
   stamp(grid, VOICE[pose.voice], 26, top + 7 + headY);
@@ -169,7 +191,7 @@ function drawSprout(pose: Pose, headY: number, outlined: boolean): Grid {
   const rows = outlined ? [...SPROUT, SPROUT[2]] : SPROUT;
   const lean = Math.abs(pose.sprout) === 1 ? pose.sprout : 0;
   const lift = pose.sprout === 2 ? 1 : pose.sprout === 3 ? -1 : 0;
-  const x = HEAD.center - 2 + (Math.abs(pose.turn) === 2 ? Math.sign(pose.turn) : 0) + pose.tilt;
+  const x = HEAD.center - 2 + (Math.abs(pose.turn) === 2 ? Math.sign(pose.turn) : 0) + pose.tilt + pose.sway;
   rows.forEach((row, j) => {
     const y = HEAD.y - rows.length + j + headY;
     if (j < 2) stamp(sprout, [row], x + lean, y + lift);
@@ -184,6 +206,7 @@ function drawEye(grid: Grid, pose: Pose, cheek: number, far: boolean, onFace: (x
   const shape = open ? pose.lid || (pose.magnifier ? 'half' : 'open') : pose.eyes;
   let rows = EYES[shape];
   const wide = rows[0].length === 6;
+  if (shape === 'tight' && cheek > 0) rows = rows.map(row => [...row].reverse().join(''));
   if (far) rows = rows.map(row => wide ? row.slice(0, 2) + row.slice(3) : row.slice(1));
   // The eyelid follows the eye when it looks down.
   if (shape === 'open' && pose.lookY > 0) rows = rows.slice(pose.lookY);

@@ -1,29 +1,43 @@
-import { Component, input } from '@angular/core';
+import { Component, computed, input } from '@angular/core';
+import { layers, stamp } from './pixels';
 
-const paths = {
-  panel: 'M5 4h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V6q0-2 2-2ZM9 4v16',
-  plus: 'M12 5v14M5 12h14',
-  trash: 'M3 6h18M9 6V3h6v3M5 6l1 14q0 1 1 1h10q1 0 1-1l1-14M10 10v7m4-7v7',
-  arrow: 'M12 20V4m-7 7 7-7 7 7',
-  down: 'M6 9l6 6 6-6',
-  close: 'M6 6l12 12M6 18 18 6',
-  stop: 'M6 6h12v12H6z',
-  check: 'M4 13l5 5L20 6',
-  tool: 'M7 6 1 12l6 6M17 6l6 6-6 6M14 3l-4 18',
-  bulb: 'M9 16c0-3-4-3.5-4-7a7 7 0 0 1 14 0c0 3.5-4 4-4 7H9Zm0 3h6m-5 3h4',
-  history: 'M3 10a9 9 0 1 1 1 7M3 5v5h5m4-3v6l3 2'
+const icons = {
+  panel: ['#########', '#..#....#', '#..#....#', '#..#....#', '#..#....#', '#..#....#', '#########'],
+  plus: ['...#...', '...#...', '...#...', '#######', '...#...', '...#...', '...#...'],
+  trash: ['..###..', '#######', '.......', '.#####.', '.#.#.#.', '.#.#.#.', '.#.#.#.', '.#####.'],
+  expand: ['#.....#', '##...##', '.##.##.', '..###..', '...#...'],
+  latest: ['...#...', '...#...', '...#...', '#..#..#', '.#####.', '..###..', '...#...'],
+  close: ['##...##', '###.###', '.#####.', '..###..', '.#####.', '###.###', '##...##'],
+  check: ['.......##', '......###', '.....###.', '##..###..', '######...', '.####....', '..##.....'],
+  history: ['.#####.', '#..#..#', '#..#..#', '#..##.#', '#.....#', '#.....#', '.#####.'],
+  sprout: ['.GGG...DDD', 'GGGG..DDDD', 'GGGGGGDDD.', '.GGGGGDD..', '....GG....', '....GG....'],
+  pump: ['#######.....', '#EEEEE#.#...', '#EEEEE#.##..', '#EEEEE#..#..', '########.#..', '########.#..', '###R###.##..',
+    '##RRR##.#...', '##RRR####...', '#######.....', '#######.....', '#######.....'],
+  thermometer: ['..####......', '.#EEEE#.....', '.#EEEE###...', '.#ECCE#.....', '.#ECCE##....', '.#ECCE#.....', '.#ECCE###...',
+    '.#ECCE#.....', '#ECCCCE#....', '#CCCCCC#....', '#ECCCCE#....', '.######.....'],
+  snowflake: ['.....#......', '..#.###.#...', '.##..#..##..', '...#.#.#....', '.#..###..#..', '###########.', '.#..###..#..',
+    '...#.#.#....', '.##..#..##..', '..#.###.#...', '.....#......', '............'],
+  house: ['........##..', '....##..##..', '...####.##..', '..########..', '.##########.', '############', '.#EE####EE#.',
+    '.#EE####EE#.', '.####RR####.', '.####RR####.', '.####RR####.', '.####RR####.']
 };
+const palette = { '#': 'currentColor', E: '#FFF6E0', R: '#F9500F', C: '#DE1D0A', G: '#4F8A2B', D: '#86B53A' };
+
+export type IconName = keyof typeof icons;
 
 @Component({
   selector: 'app-icon',
   template: `
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
-         stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-      <path [attr.d]="paths[name()]" [attr.fill]="name() === 'stop' ? 'currentColor' : null"/>
+    <svg [attr.viewBox]="viewBox()" [attr.width]="columns() * scale()" [attr.height]="rows().length * scale()"
+         shape-rendering="crispEdges" aria-hidden="true">
+      @for (layer of layers(); track layer.fill) { <path [attr.fill]="layer.fill" [attr.d]="layer.path"/> }
     </svg>
   `
 })
 export class Icon {
-  readonly name = input.required<keyof typeof paths>();
-  readonly paths = paths;
+  readonly name = input.required<IconName>();
+  readonly scale = input(2);
+  readonly rows = computed(() => icons[this.name()]);
+  readonly columns = computed(() => this.rows()[0].length);
+  readonly viewBox = computed(() => `0 0 ${this.columns()} ${this.rows().length}`);
+  readonly layers = computed(() => layers(stamp(new Map(), this.rows()), palette));
 }

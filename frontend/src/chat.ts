@@ -34,22 +34,22 @@ export function sessionTurns(session: SessionDetails): Turn[] {
     if (message.role === 'user') {
       turns.push(new Turn(message.text, []));
     } else {
-      turns.at(-1)?.apply({ type: 'text', text: message.text });
+      const turn = turns.at(-1);
+      turn?.apply({ type: 'text', text: turn.answer ? '\n\n' + message.text : message.text });
     }
   }
   return turns;
 }
 
-interface Activity {
-  type: 'activity';
-  steps: (ToolCall | { type: 'reasoning'; text: string })[];
-}
+type Step = ToolCall | { type: 'reasoning'; text: string } | { type: 'text'; text: string };
 
-type Block = Activity | { type: 'text'; text: string };
-
+// A model can announce an action, call tools, then speak again in the same turn.
+// Its last text is the answer. Everything before it is a step.
 export class Turn {
   question: string;
-  blocks: Block[] = [];
+  steps: Step[] = [];
+  answer = '';
+  expanded = true;
   error = '';
   finished = false;
 
@@ -61,12 +61,20 @@ export class Turn {
     }
   }
 
-  private activity(): Activity {
-    const last = this.blocks.at(-1);
-    if (last?.type === 'activity') return last;
-    const activity: Activity = { type: 'activity', steps: [] };
-    this.blocks.push(activity);
-    return activity;
+  get calls(): number {
+    return this.steps.filter(step => step.type === 'tool_call').length;
+  }
+
+  private add(step: Step) {
+    if (this.answer) this.steps.push({ type: 'text', text: this.answer });
+    this.answer = '';
+    this.steps.push(step);
+  }
+
+  finish(error = '') {
+    this.error = error;
+    this.finished = true;
+    if (!this.answer) this.expanded = true;
   }
 
   apply(event: ChatEvent) {
@@ -74,28 +82,26 @@ export class Turn {
       case 'reasoning': {
         const fragment = event.text || event.summary;
         if (!fragment) break;
-        const steps = this.activity().steps;
-        const last = steps.at(-1);
-        if (last?.type === 'reasoning') last.text += fragment;
-        else steps.push({ type: 'reasoning', text: fragment });
+        const last = this.steps.at(-1);
+        if (!this.answer && last?.type === 'reasoning') last.text += fragment;
+        else if (fragment.trim()) this.add({ type: 'reasoning', text: fragment });
         break;
       }
-      case 'tool_call': {
-        this.activity().steps.push(event);
+      case 'tool_call':
+        this.add(event);
         break;
-      }
-      case 'text': {
-        const last = this.blocks.at(-1);
-        if (last?.type === 'text') last.text += event.text;
-        else if (event.text.trim()) this.blocks.push({ type: 'text', text: event.text });
+      case 'text':
+        if (this.answer) this.answer += event.text;
+        else if (event.text.trim()) {
+          if (!this.steps.some(step => step.type === 'text')) this.expanded = false;
+          this.answer = event.text;
+        }
         break;
-      }
       case 'error':
-        this.error = event.text || 'The response was interrupted.';
-        this.finished = true;
+        this.finish(event.text || 'The response was interrupted.');
         break;
       case 'done':
-        this.finished = true;
+        this.finish();
         break;
     }
   }

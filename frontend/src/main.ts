@@ -6,6 +6,7 @@ import { Icon } from './icon';
 import { Markdown } from './markdown';
 import { Pistou } from './pistou';
 import type { Mood } from './sprite';
+import { topics } from './topics';
 
 @Component({
   selector: 'app-root',
@@ -15,6 +16,7 @@ import type { Mood } from './sprite';
 })
 class App {
   readonly mobile = matchMedia('(max-width: 760px)');
+  private readonly shortScreen = matchMedia('(max-height: 719px)');
   private readonly editor = viewChild.required<ElementRef<HTMLTextAreaElement>>('editor');
   private readonly thread = viewChild.required<ElementRef<HTMLElement>>('thread');
   private currentRequest?: AbortController;
@@ -22,7 +24,7 @@ class App {
   private happyTimer?: number;
   private scrollFrame = 0;
 
-  readonly sidebar = signal(!this.mobile.matches);
+  readonly sidebar = signal(false);
   readonly sessions = signal<Session[]>([]);
   readonly pendingDeletion = signal<Session | null>(null);
   readonly active = signal<Session | null>(null);
@@ -33,19 +35,24 @@ class App {
   readonly draft = signal('');
   readonly autoScroll = signal(true);
   readonly listening = signal(false);
+  readonly hearts = signal<object[]>([]);
   private readonly happy = signal(false);
+  private readonly short = signal(this.shortScreen.matches);
   readonly date = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' });
   readonly longDate = new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
 
-  readonly pistouSize = computed(() => this.turns().length ? 81 : 162);
+  readonly topics = topics;
+  readonly pistouSize = computed(() => this.turns().length ? 81 : this.short() ? 108 : 162);
   readonly mood = computed<Mood>(() => {
-    if (!this.streaming()) return this.happy() ? 'happy' : this.listening() ? 'listening' : 'idle';
-    const block = this.turns().at(-1)?.blocks.at(-1);
-    if (block?.type === 'text') return 'talking';
-    return block?.steps.at(-1)?.type === 'tool_call' ? 'tool' : 'thinking';
+    if (this.happy()) return 'happy';
+    if (!this.streaming()) return this.listening() ? 'listening' : 'idle';
+    const turn = this.turns().at(-1);
+    if (turn?.answer) return 'talking';
+    return turn?.steps.at(-1)?.type === 'tool_call' ? 'tool' : 'thinking';
   });
 
   async ngOnInit(): Promise<void> {
+    this.shortScreen.addEventListener('change', () => this.short.set(this.shortScreen.matches));
     this.loading.set(true);
     try {
       this.sessions.set(await api.listSessions());
@@ -149,12 +156,13 @@ class App {
     this.currentRequest?.abort();
   }
 
-  async send(): Promise<void> {
-    const question = this.draft().trim();
+  async send(message = this.draft()): Promise<void> {
+    const question = message.trim();
     if (!question || this.streaming() || this.loading()) return;
     this.dismissError();
-    this.setDraft('');
+    if (message === this.draft()) this.setDraft('');
     this.listening.set(false);
+    this.happy.set(false);
     const turn = new Turn(question);
     this.turns.update(items => [...items, turn]);
     this.streaming.set(true);
@@ -181,14 +189,19 @@ class App {
       // A broken connection and an early EOF both leave an incomplete turn.
     } finally {
       if (!turn.finished) {
-        turn.error = signal.aborted ? 'Response stopped.' : 'Connection lost. Please try again.';
-        turn.finished = true;
+        turn.finish(signal.aborted ? 'Response stopped.' : 'Connection lost. Please try again.');
       }
       if (turn.error) this.showError(turn.error, question);
       else this.celebrate();
       this.streaming.set(false);
       this.scroll();
     }
+  }
+
+  pet(): void {
+    this.hearts.update(bursts => [...bursts, {}]);
+    window.setTimeout(() => this.hearts.update(bursts => bursts.slice(1)), 1400);
+    this.celebrate();
   }
 
   private celebrate(): void {

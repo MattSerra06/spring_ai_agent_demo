@@ -56,7 +56,12 @@
   </header>
 
   <div class="mascot">
-    <app-pistou [size]="pistouSize()" [mood]="mood()"/>
+    <button class="pet" title="Pet Pistou" (mousedown)="$event.preventDefault()" (click)="pet()">
+      <app-pistou [size]="pistouSize()" [mood]="mood()"/>
+      @for (burst of hearts(); track burst) {
+        @for (heart of [1, 2, 3]; track heart) { <app-icon name="heart" [scale]="turns().length ? 2 : 3"/> }
+      }
+    </button>
     <h1 class="pixel">Pistou</h1>
   </div>
 
@@ -68,6 +73,17 @@
             <h2 aria-label="Hi, I’m Pistou.">Hi, I’m P<span class="sprout">ı<app-icon name="sprout"/></span>stou.</h2>
             <p>I search French public data and the web, and I tell you where it all comes from.</p>
           </div>
+          <section class="topics" aria-labelledby="topics-title">
+            <h3 id="topics-title">{{ longDate.format() }}</h3>
+            <div>
+              @for (topic of topics; track topic.question) {
+                <button class="topic pixel" [class]="topic.color" [disabled]="loading()" (click)="send(topic.question)">
+                  <app-icon [name]="topic.icon" [scale]="4"/>
+                  <span>{{ topic.question }}</span>
+                </button>
+              }
+            </div>
+          </section>
         } @else {
           <p class="date">{{ longDate.format(active()?.createdAt) }}</p>
         }
@@ -75,51 +91,54 @@
           <article>
             <div class="question pixel"><span class="hidden">You: </span>{{ turn.question }}</div>
             <span class="hidden">Pistou: </span>
-            @for (block of turn.blocks; track block) {
-              @if (block.type === 'text') {
-                <div class="answer" [innerHTML]="block.text | markdown" [attr.aria-busy]="$last && !turn.finished"></div>
-              } @else {
-                @let running = $last && !turn.finished;
-                <div class="process">
-                  @for (step of block.steps; track step) {
-                    @if (step.type === 'reasoning') {
-                      @let thinking = running && $last;
-                      <details [open]="thinking" [class.running]="thinking">
-                        <summary class="step">
-                          <span class="mark">
-                            @if (thinking) { <i></i><i></i><i></i> } @else { <app-icon name="check"/> }
-                          </span>
-                          {{ thinking ? 'Thinking' : 'Reasoning' }} <app-icon name="expand"/>
-                        </summary>
-                        <div class="details thought">{{ step.text }}</div>
-                      </details>
-                    } @else {
-                      @let failed = step.status === 'FAILURE';
-                      <details>
-                        <summary class="step">
-                          <span class="mark"><app-icon [name]="failed ? 'close' : 'check'" [class.failed]="failed"/></span>
-                          <span class="call">
-                            <span><code>{{ step.name }}</code> <app-icon name="expand"/></span>
-                            <small>@if (failed) { <span class="error">Failed</span> } {{ step.input }}</small>
-                          </span>
-                        </summary>
-                        <div class="details">
-                          <strong>Input</strong>
-                          <pre>{{ step.input }}</pre>
-                          <strong>{{ failed ? 'Error' : 'Output' }}</strong>
-                          <pre>{{ step.output }}</pre>
-                        </div>
-                      </details>
+            @if (turn.steps.length || !turn.finished && !turn.answer) {
+              @let running = !turn.finished && !turn.answer;
+              <div class="process" [class.running]="running">
+                <button class="step" [attr.aria-expanded]="turn.expanded" (click)="turn.expanded = !turn.expanded">
+                  <span class="mark">
+                    @if (running) { <i></i><i></i><i></i> } @else { <app-icon name="check"/> }
+                  </span>
+                  @if (turn.calls) {
+                    {{ running ? 'Thinking · ' : '' }}{{ turn.calls }} tool call{{ turn.calls > 1 ? 's' : '' }}
+                  } @else {
+                    {{ running ? 'Thinking' : 'Reasoning' }}
+                  }
+                  <app-icon name="expand"/>
+                </button>
+                @if (turn.expanded && turn.steps.length) {
+                  <ol>
+                    @for (step of turn.steps; track step) {
+                      @if (step.type === 'reasoning') {
+                        <li class="thought">{{ step.text }}</li>
+                      } @else if (step.type === 'text') {
+                        <li class="note"><div class="answer" [innerHTML]="step.text | markdown"></div></li>
+                      } @else {
+                        @let failed = step.status === 'FAILURE';
+                        <li>
+                          <details>
+                            <summary class="step">
+                              <span class="mark"><app-icon [name]="failed ? 'close' : 'check'" [class.failed]="failed"/></span>
+                              <span class="call">
+                                <span><code>{{ step.name }}</code> <app-icon name="expand"/></span>
+                                <small>@if (failed) { <span class="error">Failed</span> } {{ step.input }}</small>
+                              </span>
+                            </summary>
+                            <div class="details">
+                              <strong>Input</strong>
+                              <pre>{{ step.input }}</pre>
+                              <strong>{{ failed ? 'Error' : 'Output' }}</strong>
+                              <pre>{{ step.output }}</pre>
+                            </div>
+                          </details>
+                        </li>
+                      }
                     }
-                  }
-                  @if (running && block.steps.at(-1)?.type === 'tool_call') {
-                    <div class="step waiting running"><span class="mark"><i></i><i></i><i></i></span> Thinking</div>
-                  }
-                </div>
-              }
+                  </ol>
+                }
+              </div>
             }
-            @if (!turn.finished && !turn.blocks.length) {
-              <div class="process"><div class="step running"><span class="mark"><i></i><i></i><i></i></span> Thinking</div></div>
+            @if (turn.answer) {
+              <div class="answer" [innerHTML]="turn.answer | markdown" [attr.aria-busy]="!turn.finished"></div>
             }
           </article>
         }
@@ -133,16 +152,16 @@
   <div class="composer">
     <div class="column">
       <div class="field pixel">
-        <textarea #editor class="pixel" rows="1" aria-label="Your message" [readOnly]="loading()"
+        <textarea #editor rows="1" aria-label="Your message" [readOnly]="loading()"
                   [placeholder]="active() ? 'Ask a follow-up' : 'Ask a question'"
                   (input)="draft.set(editor.value); listening.set(true); resize(editor)" (focus)="listening.set(true)"
                   (blur)="listening.set(false)" (keydown)="keydown($event)"></textarea>
+        @if (streaming()) {
+          <button class="send pixel" title="Stop generating" aria-label="Stop generating" (click)="stop()">Stop</button>
+        } @else {
+          <button class="send pixel" [disabled]="loading() || !draft().trim()" (click)="send()">Send</button>
+        }
       </div>
-      @if (streaming()) {
-        <button class="send pixel" title="Stop generating" aria-label="Stop generating" (click)="stop()">Stop</button>
-      } @else {
-        <button class="send pixel" [disabled]="loading() || !draft().trim()" (click)="send()">Send</button>
-      }
     </div>
   </div>
 </main>

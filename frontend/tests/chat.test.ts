@@ -12,14 +12,13 @@ test('restores a session as completed turns in message order', () => {
       { role: 'assistant', text: null },
       { role: 'assistant', text: 'First reply' },
       { role: 'user', text: 'Second question' },
+      { role: 'assistant', text: 'I will search.' },
       { role: 'assistant', text: 'Second reply' }
     ]
   });
   assert.deepEqual(turns.map(turn => turn.question), ['First question', 'Second question']);
-  assert.deepEqual(turns.map(turn => turn.blocks), [
-    [{ type: 'text', text: 'First reply' }],
-    [{ type: 'text', text: 'Second reply' }]
-  ]);
+  assert.deepEqual(turns.map(turn => turn.answer), ['First reply', 'I will search.\n\nSecond reply']);
+  assert.ok(turns.every(turn => !turn.steps.length));
   assert.ok(turns.every(turn => turn.finished));
 });
 
@@ -43,11 +42,11 @@ test('streams reasoning with nullable text and summary until the first answer to
   turn.apply({ type: 'reasoning', text: '.', summary: 'duplicate' });
   turn.apply({ type: 'reasoning', text: null, summary: null });
   turn.apply({ type: 'text', text: ' ' });
-  assert.deepEqual(turn.blocks, [{
-    type: 'activity', steps: [{ type: 'reasoning', text: 'Checking sources.' }]
-  }]);
+  assert.deepEqual(turn.steps, [{ type: 'reasoning', text: 'Checking sources.' }]);
+  assert.equal(turn.expanded, true);
   turn.apply({ type: 'text', text: 'Answer' });
-  assert.deepEqual(turn.blocks[1], { type: 'text', text: 'Answer' });
+  assert.equal(turn.answer, 'Answer');
+  assert.equal(turn.expanded, false);
 });
 
 test('keeps inputs and outcomes together when the same tool runs twice', () => {
@@ -61,10 +60,9 @@ test('keeps inputs and outcomes together when the same tool runs twice', () => {
   turn.apply(success);
   turn.apply(failure);
   turn.apply({ type: 'text', text: 'À Lyon' });
-  assert.deepEqual(turn.blocks, [
-    { type: 'activity', steps: [success, failure] },
-    { type: 'text', text: 'À Lyon' }
-  ]);
+  assert.deepEqual(turn.steps, [success, failure]);
+  assert.equal(turn.calls, 2);
+  assert.equal(turn.answer, 'À Lyon');
 });
 
 test('a stream error keeps the partial answer visible', () => {
@@ -72,11 +70,11 @@ test('a stream error keeps the partial answer visible', () => {
   turn.apply({ type: 'text', text: 'Début' });
   turn.apply({ type: 'error', text: 'Erreur' });
   assert.equal(turn.finished, true);
-  assert.equal(turn.blocks.at(-1).text, 'Début');
+  assert.equal(turn.answer, 'Début');
   assert.equal(turn.error, 'Erreur');
 });
 
-test('groups reasoning and tools until the answer starts or resumes', () => {
+test('groups reasoning, tools and interim text before the final answer', () => {
   const events: ChatEvent[] = [
     { type: 'reasoning', text: 'Préparation' },
     { type: 'tool_call', name: 'search', status: 'SUCCESS', input: '{}', output: '[]' },
@@ -91,11 +89,17 @@ test('groups reasoning and tools until the answer starts or resumes', () => {
   ];
   const turn = new Turn('Prix en PACA');
   events.forEach(event => turn.apply(event));
-  assert.deepEqual(turn.blocks, [
-    { type: 'activity', steps: events.slice(0, 3) },
-    { type: 'text', text: 'Je compare.' },
-    { type: 'activity', steps: [events[4], events[6]] },
-    { type: 'text', text: 'Voici les prix.' }
-  ]);
-  assert.deepEqual(new Turn(turn.question, events).blocks, turn.blocks);
+  assert.deepEqual(turn.steps, [...events.slice(0, 5), events[6]]);
+  assert.equal(turn.answer, 'Voici les prix.');
+  assert.equal(turn.expanded, false);
+});
+
+test('keeps the steps open when the turn ends without a final answer', () => {
+  const turn = new Turn('Question');
+  turn.apply({ type: 'text', text: 'Je cherche.' });
+  turn.apply({ type: 'tool_call', name: 'search', status: 'SUCCESS', input: '{}', output: '[]' });
+  assert.equal(turn.expanded, false);
+  turn.apply({ type: 'done' });
+  assert.equal(turn.answer, '');
+  assert.equal(turn.expanded, true);
 });

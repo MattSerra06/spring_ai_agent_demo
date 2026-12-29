@@ -27,6 +27,10 @@
         <p>{{ loading() ? 'Loading chats…' : 'Your chats will appear here.' }}</p>
       }
     </nav>
+    <button class="theme pixel" role="switch" [attr.aria-checked]="!dark()" (click)="toggleTheme()">
+      Light mode
+      <span class="switch pixel"><span class="knob pixel"><app-icon [name]="dark() ? 'moon' : 'sun'"/></span></span>
+    </button>
   </aside>
 }
 

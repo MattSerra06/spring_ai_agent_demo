@@ -3,15 +3,15 @@
 
 :root {
   color-scheme: light dark;
-  --paper: #fff6e0;
-  --ink: #1b1512;
-  --muted: #5e4f42;
-  --tile: #f8e7be;
-  --highlight: #ffdb8c;
-  --field: #fffcf3;
-  --line: #b7a27f;
-  --done: #4f8a2b;
-  --failed: #de1d0a;
+  --paper: light-dark(#fff6e0, #241c17);
+  --ink: light-dark(#1b1512, #fff6e0);
+  --muted: light-dark(#5e4f42, #cdbca4);
+  --tile: light-dark(#f8e7be, #382c23);
+  --highlight: light-dark(#ffdb8c, #5f4016);
+  --field: light-dark(#fffcf3, #1b1512);
+  --line: light-dark(#b7a27f, #7a6856);
+  --done: light-dark(#4f8a2b, #86b53a);
+  --failed: light-dark(#de1d0a, #ff8112);
   --yellow: #ffd21f;
   --orange: #ff8112;
   --green: #86b440;
@@ -21,19 +21,6 @@
   font: 500 17px/1.45 'Figtree Variable', system-ui, sans-serif;
   color: var(--ink);
   background: var(--paper);
-}
-@media (prefers-color-scheme: dark) {
-  :root {
-    --paper: #241c17;
-    --ink: #fff6e0;
-    --muted: #cdbca4;
-    --tile: #382c23;
-    --highlight: #5f4016;
-    --field: #1b1512;
-    --line: #7a6856;
-    --done: #86b53a;
-    --failed: #ff8112;
-  }
 }
 * { box-sizing: border-box; }
 body, h1, h2, h3, ol { margin: 0; }
@@ -89,7 +76,7 @@ aside {
   flex: none;
   display: flex;
   flex-direction: column;
-  padding: 16px 12px;
+  padding: 16px 12px max(12px, env(safe-area-inset-bottom));
   font-size: 16px;
 }
 .actions { display: flex; align-items: center; gap: 4px; }
@@ -106,6 +93,12 @@ nav p { color: var(--muted); padding: 0 12px; margin: 0; }
 .session time { flex: none; margin-left: auto; font-size: 14px; color: var(--muted); }
 .remove { color: var(--muted); }
 .remove:hover:enabled { color: var(--cream); background: var(--red); }
+.theme { flex: none; justify-content: space-between; min-height: 44px; margin-top: auto; padding: 0 8px 0 12px; }
+.theme:hover { background: var(--highlight); }
+.switch { --corner: 4px; width: 56px; padding: 4px; background: var(--line); }
+.knob { --corner: 4px; display: block; width: 24px; padding: 5px; background: var(--ink); color: var(--paper); }
+[aria-checked=true] .switch { background: var(--yellow); }
+[aria-checked=true] .knob { translate: 24px; }
 
 dialog { width: min(420px, 100vw - 32px); border: 0; padding: 24px; color: var(--ink); background: var(--paper); }
 dialog::backdrop { background: #1b1512b3; }
@@ -233,6 +226,7 @@ code { font: .9em/1.5 Consolas, Menlo, monospace; }
 .send:disabled { opacity: 1; background: var(--tile); color: var(--muted); }
 
 @media (prefers-reduced-motion: no-preference) {
+  .theme:is(:hover, :focus-visible) .knob { transition: translate .16s steps(4); }
   .view::before { transition: height .42s cubic-bezier(.3, .7, .2, 1); }
   .started app-pistou { animation: shrink .42s cubic-bezier(.3, .7, .2, 1); }
   .started h1 { animation: appear .16s linear .24s backwards; }

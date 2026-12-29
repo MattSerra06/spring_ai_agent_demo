@@ -6,6 +6,7 @@ import { Icon } from './icon';
 import { Markdown } from './markdown';
 import { Pistou } from './pistou';
 import type { Mood } from './sprite';
+import { dark, toggleTheme } from './theme';
 import { topics } from './topics';
 
 @Component({
@@ -43,6 +44,8 @@ class App {
   readonly longDate = new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
 
   readonly topics = topics;
+  readonly dark = dark;
+  readonly toggleTheme = toggleTheme;
   readonly pistouSize = computed(() => this.turns().length ? 81 : this.short() ? 108 : 162);
   readonly mood = computed<Mood>(() => {
     if (this.happy()) return 'happy';

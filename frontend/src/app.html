@@ -72,17 +72,6 @@
             <h2 aria-label="Hi, I’m Pistou.">Hi, I’m P<span class="sprout">ı<app-icon name="sprout"/></span>stou.</h2>
             <p>I search French public data and the web, and I tell you where it all comes from.</p>
           </div>
-          <section class="topics" aria-labelledby="topics-title">
-            <h3 id="topics-title">{{ longDate.format() }}</h3>
-            <div>
-              @for (topic of topics; track topic.name) {
-                <button class="topic pixel" [class]="topic.color" [disabled]="loading()" (click)="send(topic.question)">
-                  <app-icon [name]="topic.icon" [scale]="4"/>
-                  <span>{{ topic.question }}</span>
-                </button>
-              }
-            </div>
-          </section>
         } @else {
           <p class="date">{{ longDate.format(active()?.createdAt) }}</p>
         }
@@ -137,16 +126,6 @@
               <div class="process"><div class="step running"><span class="mark"><i></i><i></i><i></i></span> Thinking</div></div>
             }
           </article>
-        }
-        @if (turns().length && remainingTopics().length) {
-          <div class="more" role="group" aria-label="More questions" [class.busy]="streaming()">
-            @for (topic of remainingTopics(); track topic.name) {
-              <button class="topic pixel" [class]="topic.color" [attr.aria-label]="topic.question" [title]="topic.question"
-                      [disabled]="loading()" (click)="send(topic.question)">
-                <app-icon [name]="topic.icon"/> {{ topic.name }}
-              </button>
-            }
-          </div>
         }
       </div>
     </section>

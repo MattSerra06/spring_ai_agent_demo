@@ -6,7 +6,6 @@ import { Icon } from './icon';
 import { Markdown } from './markdown';
 import { Pistou } from './pistou';
 import type { Mood } from './sprite';
-import { topics } from './topics';
 
 @Component({
   selector: 'app-root',
@@ -16,7 +15,6 @@ import { topics } from './topics';
 })
 class App {
   readonly mobile = matchMedia('(max-width: 760px)');
-  private readonly shortScreen = matchMedia('(max-height: 719px)');
   private readonly editor = viewChild.required<ElementRef<HTMLTextAreaElement>>('editor');
   private readonly thread = viewChild.required<ElementRef<HTMLElement>>('thread');
   private currentRequest?: AbortController;
@@ -36,14 +34,10 @@ class App {
   readonly autoScroll = signal(true);
   readonly listening = signal(false);
   private readonly happy = signal(false);
-  private readonly short = signal(this.shortScreen.matches);
   readonly date = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' });
   readonly longDate = new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
 
-  readonly topics = topics;
-  readonly remainingTopics = computed(() =>
-    topics.filter(topic => !this.turns().some(turn => turn.question === topic.question)));
-  readonly pistouSize = computed(() => this.turns().length ? 81 : this.short() ? 108 : 162);
+  readonly pistouSize = computed(() => this.turns().length ? 81 : 162);
   readonly mood = computed<Mood>(() => {
     if (!this.streaming()) return this.happy() ? 'happy' : this.listening() ? 'listening' : 'idle';
     const block = this.turns().at(-1)?.blocks.at(-1);
@@ -52,7 +46,6 @@ class App {
   });
 
   async ngOnInit(): Promise<void> {
-    this.shortScreen.addEventListener('change', () => this.short.set(this.shortScreen.matches));
     this.loading.set(true);
     try {
       this.sessions.set(await api.listSessions());
@@ -177,11 +170,11 @@ class App {
     this.currentRequest?.abort();
   }
 
-  async send(message = this.draft()): Promise<void> {
-    const question = message.trim();
+  async send(): Promise<void> {
+    const question = this.draft().trim();
     if (!question || this.streaming() || this.loading()) return;
     this.dismissError();
-    if (message === this.draft()) this.setDraft('');
+    this.setDraft('');
     this.listening.set(false);
     const turn = new Turn(question);
     this.turns.update(items => [...items, turn]);

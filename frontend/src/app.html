@@ -150,7 +150,9 @@
       </div>
     </section>
     @if (turns().length && !autoScroll()) {
-      <button class="latest pixel" (click)="followLatest()"><app-icon name="latest"/> Back to the latest</button>
+      <button class="latest" title="Back to the latest" aria-label="Back to the latest" (click)="followLatest()">
+        <span class="pixel"><app-icon name="latest"/></span>
+      </button>
     }
   </div>
 

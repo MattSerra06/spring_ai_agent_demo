@@ -18,6 +18,7 @@ class App {
   readonly mobile = matchMedia('(max-width: 760px)');
   private readonly shortScreen = matchMedia('(max-height: 719px)');
   private readonly editor = viewChild.required<ElementRef<HTMLTextAreaElement>>('editor');
+  private readonly pistou = viewChild.required(Pistou);
   private readonly thread = viewChild.required<ElementRef<HTMLElement>>('thread');
   private currentRequest?: AbortController;
   private snackbarTimer?: number;
@@ -201,7 +202,7 @@ class App {
   pet(): void {
     this.hearts.update(bursts => [...bursts, {}]);
     window.setTimeout(() => this.hearts.update(bursts => bursts.slice(1)), 1400);
-    this.celebrate();
+    this.pistou().pet();
   }
 
   private celebrate(): void {
